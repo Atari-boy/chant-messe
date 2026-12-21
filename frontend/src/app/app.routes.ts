@@ -1,0 +1,28 @@
+import { Routes } from '@angular/router';
+
+export const routes: Routes = [
+  { path: '', pathMatch: 'full', redirectTo: 'messes' },
+  { path: 'messes', title: 'Messes', loadComponent: () => import('./pages/messes-liste').then((m) => m.MessesListe) },
+  {
+    path: 'messes/:id',
+    title: 'Assemblage de la messe',
+    loadComponent: () => import('./pages/messe-editeur').then((m) => m.MesseEditeur),
+  },
+  {
+    path: 'messes/:id/brouillon/:type',
+    title: 'Retouche du brouillon',
+    loadComponent: () => import('./pages/brouillon-editeur').then((m) => m.BrouillonEditeur),
+  },
+  { path: 'chants', title: 'Chants', loadComponent: () => import('./pages/chants-liste').then((m) => m.ChantsListe) },
+  {
+    path: 'chants/nouveau',
+    title: 'Nouveau chant',
+    loadComponent: () => import('./pages/chant-editeur').then((m) => m.ChantEditeur),
+  },
+  {
+    path: 'chants/:id',
+    title: 'Modifier un chant',
+    loadComponent: () => import('./pages/chant-editeur').then((m) => m.ChantEditeur),
+  },
+  { path: '**', redirectTo: 'messes' },
+];

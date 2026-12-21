@@ -1,0 +1,155 @@
+@if (chargement()) {
+  <p class="vide-liste">Chargement…</p>
+} @else {
+  <div class="entete-editeur">
+    <a class="fil" routerLink="/chants">← Chants</a>
+    <h1>{{ id ? 'Modifier le chant' : 'Nouveau chant' }}</h1>
+    <span class="etat" role="status" aria-live="polite">
+      @if (enregistre()) { Enregistré ✓ } @else if (modifie()) { Modifications non enregistrées }
+    </span>
+  </div>
+
+  @if (erreur()) {
+    <p class="alerte alerte-erreur" role="alert">{{ erreur() }}</p>
+  }
+
+  <div class="editeur-chant">
+    <div class="pile">
+      <!-- Informations -->
+      <section class="carte" aria-labelledby="t-infos">
+        <h2 id="t-infos">Le chant</h2>
+        <div class="grille-infos" style="grid-template-columns: 1fr 1fr">
+          <div>
+            <label for="c-titre">Titre (sert à retrouver le chant, n'est pas imprimé)</label>
+            <input id="c-titre" required [value]="titre()" (input)="changerTitre(val($event))" />
+          </div>
+          <div>
+            <label for="c-auteur">Auteur / compositeur</label>
+            <input id="c-auteur" [value]="auteur()" (input)="changerAuteur(val($event))" />
+          </div>
+        </div>
+        <label for="c-notes">Notes</label>
+        <textarea id="c-notes" rows="2" [value]="notes()" (input)="changerNotes(val($event))"></textarea>
+      </section>
+
+      <!-- Paroles -->
+      <section class="carte" aria-labelledby="t-paroles">
+        <h2 id="t-paroles">Paroles</h2>
+        <div class="boutons-ligne">
+          <button class="btn btn-petit" type="button" (click)="ajouterRefrain()" [disabled]="aRefrain()">+ Refrain</button>
+          <button class="btn btn-petit" type="button" (click)="ajouterCouplet()">+ Couplet</button>
+          <button class="btn btn-petit" type="button" (click)="collageOuvert.set(!collageOuvert())" [attr.aria-expanded]="collageOuvert()">
+            Coller un chant entier…
+          </button>
+        </div>
+
+        @if (collageOuvert()) {
+          <div class="collage" style="margin-top:.7rem">
+            <label for="collage">Collez le chant avec ses étiquettes (« Refrain : », « Couplet 1 : »…)</label>
+            <textarea #collage id="collage" placeholder="Refrain :&#10;Paroles du refrain&#10;&#10;Couplet 1 :&#10;Paroles du premier couplet&#10;&#10;Refrain :&#10;&#10;Couplet 2 :&#10;…"></textarea>
+            <p class="aide">L'ordre du texte devient l'ordre de chant ; un refrain qui revient sans texte est simplement répété.</p>
+            <div class="boutons-ligne" style="margin-top:.4rem">
+              <button class="btn btn-primaire btn-petit" type="button" (click)="analyserCollage(collage.value)">Analyser</button>
+              <button class="btn btn-petit" type="button" (click)="collageOuvert.set(false)">Annuler</button>
+            </div>
+          </div>
+        }
+
+        @if (collageAvertissements().length) {
+          <div class="alerte alerte-attention" role="status" style="margin-top:.7rem">
+            À vérifier après le collage :
+            <ul>
+              @for (a of collageAvertissements(); track a) { <li>{{ a }}</li> }
+            </ul>
+          </div>
+        }
+
+        <div class="pile" style="margin-top:.8rem">
+          @for (p of parties(); track p.cle) {
+            <div class="partie">
+              <div class="partie-tete">
+                <strong>{{ libelle(p.cle) }}</strong>
+                <button class="btn btn-petit btn-danger" type="button" (click)="supprimerPartie(p)" [attr.aria-label]="'Supprimer ' + libelle(p.cle)">Supprimer</button>
+              </div>
+              <textarea [value]="p.texte" (input)="changerTexte(p.cle, val($event))" [attr.aria-label]="'Paroles : ' + libelle(p.cle)" rows="5"></textarea>
+            </div>
+          } @empty {
+            <p class="aide">Aucune partie pour l'instant : ajoutez un refrain et des couplets, ou collez le chant entier.</p>
+          }
+        </div>
+      </section>
+    </div>
+
+    <aside class="colonne-laterale" aria-label="Ordre et enregistrement">
+      <!-- Ordre de chant -->
+      <section class="carte" aria-labelledby="t-ordre">
+        <h2 id="t-ordre">Ordre de chant</h2>
+        @if (sequence().length) {
+          <ol class="ordre">
+            @for (cle of sequence(); track $index; let i = $index) {
+              <li>
+                <span class="rang" aria-hidden="true">{{ i + 1 }}.</span>
+                <span>{{ libelle(cle) }}</span>
+                <button class="btn btn-petit" type="button" (click)="deplacer(i, -1)" [disabled]="i === 0" [attr.aria-label]="'Monter ' + libelle(cle) + ' (étape ' + (i + 1) + ')'">↑</button>
+                <button class="btn btn-petit" type="button" (click)="deplacer(i, 1)" [disabled]="i === sequence().length - 1" [attr.aria-label]="'Descendre ' + libelle(cle) + ' (étape ' + (i + 1) + ')'">↓</button>
+                <button class="btn btn-petit btn-danger" type="button" (click)="retirerDeLOrdre(i)" [attr.aria-label]="'Retirer ' + libelle(cle) + ' (étape ' + (i + 1) + ')'">✕</button>
+              </li>
+            }
+          </ol>
+        } @else {
+          <p class="aide">L'ordre est vide.</p>
+        }
+
+        @if (parties().length) {
+          <div class="boutons-ligne">
+            @for (p of parties(); track p.cle) {
+              <button class="btn btn-petit" type="button" (click)="ajouterALOrdre(p.cle)">+ {{ libelle(p.cle) }}</button>
+            }
+          </div>
+          <div style="margin-top:.7rem;padding-top:.6rem;border-top:1px solid var(--bord)">
+            <label style="display:flex;gap:.4rem;align-items:center;color:var(--encre)">
+              <input type="checkbox" [checked]="commencerParRefrain()" (change)="commencerParRefrain.set($any($event.target).checked)" [disabled]="!aRefrain()" />
+              Commencer par le refrain
+            </label>
+            <button class="btn btn-petit" type="button" style="margin-top:.4rem" (click)="genererOrdre()">Générer l'ordre habituel</button>
+            <p class="aide">Refrain, couplet 1, refrain, couplet 2, refrain… (remplace l'ordre actuel)</p>
+          </div>
+        }
+      </section>
+
+      <!-- Sections habituelles -->
+      <section class="carte" aria-labelledby="t-sections">
+        <h2 id="t-sections">Sections habituelles</h2>
+        <p class="aide" style="margin:0 0 .5rem">Ces chants sont proposés en premier quand vous remplissez la section.</p>
+        <div class="sections-habituelles">
+          @for (m of modeles(); track m.id) {
+            <label>
+              <input type="checkbox" [checked]="sectionsHab().includes(m.id)" (change)="basculerSection(m.id, $any($event.target).checked)" />
+              {{ m.nom }}
+            </label>
+          }
+        </div>
+      </section>
+
+      <!-- Actions -->
+      <section class="carte">
+        @if (problemes().length) {
+          <div class="alerte alerte-attention" role="status">
+            <ul style="margin:0">
+              @for (p of problemes(); track p) { <li>{{ p }}</li> }
+            </ul>
+          </div>
+        }
+        <div class="boutons-ligne">
+          <button class="btn btn-primaire" type="button" [disabled]="!peutEnregistrer()" (click)="enregistrer()">
+            {{ occupe() ? 'Enregistrement…' : 'Enregistrer' }}
+          </button>
+          <a class="btn" routerLink="/chants" style="text-decoration:none;color:inherit">{{ modifie() ? 'Annuler' : 'Retour' }}</a>
+          @if (id) {
+            <button class="btn btn-danger" type="button" (click)="supprimer()">Supprimer</button>
+          }
+        </div>
+      </section>
+    </aside>
+  </div>
+}

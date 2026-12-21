@@ -1,0 +1,210 @@
+import { pool, tx, type Db } from '../db';
+import { HttpError, introuvable } from '../errors';
+
+export async function listerSectionsModele() {
+  const { rows } = await pool.query('SELECT id, ordre, nom FROM section_modele ORDER BY ordre');
+  return rows;
+}
+
+export async function listerMesses() {
+  const { rows } = await pool.query(
+    'SELECT id, titre, date_messe, brouillons_le, modifie_le FROM messe ORDER BY date_messe DESC, id DESC',
+  );
+  return rows;
+}
+
+export async function lireMesse(id: number, db: Db = pool) {
+  const m = await db.query(
+    `SELECT id, titre, date_messe, preambule, (image_data IS NOT NULL) AS a_une_image,
+            brouillons_le, cree_le, modifie_le,
+            EXISTS (SELECT 1 FROM messe_feuille_bloc WHERE messe_id = $1) AS a_brouillon_feuille,
+            EXISTS (SELECT 1 FROM messe_diapo WHERE messe_id = $1) AS a_brouillon_diapos
+       FROM messe WHERE id = $1`,
+    [id],
+  );
+  if (!m.rows[0]) return null;
+  const s = await db.query(
+    `SELECT s.id, s.position, s.nom, s.section_modele_id, s.chant_id, c.titre AS chant_titre,
+            s.texte_libre, s.texte_diapos, s.afficher_diapos
+       FROM messe_section s LEFT JOIN chant c ON c.id = s.chant_id
+      WHERE s.messe_id = $1 ORDER BY s.position`,
+    [id],
+  );
+  return { ...m.rows[0], sections: s.rows };
+}
+
+export async function creerMesse(input: {
+  titre: string;
+  date_messe: string;
+  preambule?: string | null;
+  avec_sections_modele: boolean;
+}) {
+  return tx(async (c) => {
+    const r = await c.query('INSERT INTO messe (titre, date_messe, preambule) VALUES ($1,$2,$3) RETURNING id', [
+      input.titre,
+      input.date_messe,
+      input.preambule ?? null,
+    ]);
+    const id: number = r.rows[0].id;
+    if (input.avec_sections_modele) {
+      await c.query(
+        `INSERT INTO messe_section (messe_id, position, nom, section_modele_id)
+         SELECT $1, ordre, nom, id FROM section_modele ORDER BY ordre`,
+        [id],
+      );
+    }
+    return lireMesse(id, c);
+  });
+}
+
+export async function modifierMesse(
+  id: number,
+  input: { titre: string; date_messe: string; preambule?: string | null },
+) {
+  const r = await pool.query(
+    'UPDATE messe SET titre=$2, date_messe=$3, preambule=$4, modifie_le=now() WHERE id=$1',
+    [id, input.titre, input.date_messe, input.preambule ?? null],
+  );
+  if (!r.rowCount) throw introuvable('Messe');
+  return lireMesse(id);
+}
+
+export async function supprimerMesse(id: number) {
+  const r = await pool.query('DELETE FROM messe WHERE id = $1', [id]);
+  if (!r.rowCount) throw introuvable('Messe');
+}
+
+async function verifierMesse(c: Db, id: number) {
+  const r = await c.query('SELECT 1 FROM messe WHERE id = $1', [id]);
+  if (!r.rowCount) throw introuvable('Messe');
+}
+
+async function renumeroter(c: Db, messeId: number) {
+  await c.query(
+    `UPDATE messe_section s SET position = r.rn
+       FROM (SELECT id, row_number() OVER (ORDER BY position) AS rn
+               FROM messe_section WHERE messe_id = $1) r
+      WHERE s.id = r.id`,
+    [messeId],
+  );
+}
+
+const toucher = (c: Db, messeId: number) =>
+  c.query('UPDATE messe SET modifie_le = now() WHERE id = $1', [messeId]);
+
+export async function ajouterSection(
+  messeId: number,
+  input: {
+    nom: string;
+    section_modele_id?: number | null;
+    chant_id?: number | null;
+    texte_libre?: string | null;
+    texte_diapos?: string | null;
+    afficher_diapos: boolean;
+    position?: number;
+  },
+) {
+  if (input.chant_id && input.texte_libre) {
+    throw new HttpError(400, 'Une section contient un chant OU un texte libre, pas les deux');
+  }
+  return tx(async (c) => {
+    await verifierMesse(c, messeId);
+    const max: number = (
+      await c.query('SELECT COALESCE(max(position), 0) AS m FROM messe_section WHERE messe_id = $1', [messeId])
+    ).rows[0].m;
+    const pos = Math.min(input.position ?? max + 1, max + 1);
+    await c.query('UPDATE messe_section SET position = position + 1 WHERE messe_id = $1 AND position >= $2', [
+      messeId,
+      pos,
+    ]);
+    const r = await c.query(
+      `INSERT INTO messe_section (messe_id, position, nom, section_modele_id, chant_id, texte_libre, texte_diapos, afficher_diapos)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+      [
+        messeId,
+        pos,
+        input.nom,
+        input.section_modele_id ?? null,
+        input.chant_id ?? null,
+        input.texte_libre?.trim() ? input.texte_libre : null,
+        input.texte_diapos?.trim() ? input.texte_diapos : null,
+        input.afficher_diapos,
+      ],
+    );
+    await toucher(c, messeId);
+    return (await lireMesse(messeId, c))!.sections.find((s: { id: number }) => s.id === r.rows[0].id);
+  });
+}
+
+export async function modifierSection(
+  messeId: number,
+  sectionId: number,
+  patch: {
+    nom?: string;
+    chant_id?: number | null;
+    texte_libre?: string | null;
+    texte_diapos?: string | null;
+    afficher_diapos?: boolean;
+  },
+) {
+  if (patch.chant_id && patch.texte_libre?.trim()) {
+    throw new HttpError(400, 'Une section contient un chant OU un texte libre, pas les deux');
+  }
+  return tx(async (c) => {
+    const cur = (
+      await c.query('SELECT * FROM messe_section WHERE id = $1 AND messe_id = $2', [sectionId, messeId])
+    ).rows[0];
+    if (!cur) throw introuvable('Section');
+    let chantId: number | null = cur.chant_id;
+    let texteLibre: string | null = cur.texte_libre;
+    if (patch.chant_id !== undefined) {
+      chantId = patch.chant_id;
+      if (chantId) texteLibre = null; // choisir un chant remplace le texte libre
+    }
+    if (patch.texte_libre !== undefined) {
+      texteLibre = patch.texte_libre?.trim() ? patch.texte_libre : null;
+      if (texteLibre) chantId = null; // et inversement
+    }
+    await c.query(
+      `UPDATE messe_section SET nom=$3, chant_id=$4, texte_libre=$5, texte_diapos=$6, afficher_diapos=$7
+        WHERE id=$1 AND messe_id=$2`,
+      [
+        sectionId,
+        messeId,
+        patch.nom ?? cur.nom,
+        chantId,
+        texteLibre,
+        patch.texte_diapos !== undefined ? (patch.texte_diapos?.trim() ? patch.texte_diapos : null) : cur.texte_diapos,
+        patch.afficher_diapos ?? cur.afficher_diapos,
+      ],
+    );
+    await toucher(c, messeId);
+    return (await lireMesse(messeId, c))!.sections.find((s: { id: number }) => s.id === sectionId);
+  });
+}
+
+export async function supprimerSection(messeId: number, sectionId: number) {
+  await tx(async (c) => {
+    const r = await c.query('DELETE FROM messe_section WHERE id = $1 AND messe_id = $2', [sectionId, messeId]);
+    if (!r.rowCount) throw introuvable('Section');
+    await renumeroter(c, messeId);
+    await toucher(c, messeId);
+  });
+}
+
+export async function reordonnerSections(messeId: number, ids: number[]) {
+  return tx(async (c) => {
+    await verifierMesse(c, messeId);
+    const existants: number[] = (
+      await c.query('SELECT id FROM messe_section WHERE messe_id = $1', [messeId])
+    ).rows.map((r) => r.id);
+    const memeEnsemble =
+      ids.length === existants.length && new Set(ids).size === ids.length && ids.every((i) => existants.includes(i));
+    if (!memeEnsemble) throw new HttpError(400, 'La liste doit contenir exactement toutes les sections de la messe');
+    for (const [i, id] of ids.entries()) {
+      await c.query('UPDATE messe_section SET position = $3 WHERE id = $1 AND messe_id = $2', [id, messeId, i + 1]);
+    }
+    await toucher(c, messeId);
+    return (await lireMesse(messeId, c))!.sections;
+  });
+}

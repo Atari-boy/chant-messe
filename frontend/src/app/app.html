@@ -1,0 +1,21 @@
+<header class="bandeau">
+  <a routerLink="/messes" class="marque">✝ Chants &amp; messes</a>
+  <nav aria-label="Navigation principale">
+    <a routerLink="/messes" routerLinkActive="actif">Messes</a>
+    <a routerLink="/chants" routerLinkActive="actif">Chants</a>
+  </nav>
+</header>
+
+@if (api.nonAutorise()) {
+  <div class="alerte alerte-erreur jeton" role="alert">
+    <strong>Accès protégé.</strong> Saisissez le jeton d'accès de l'application.
+    <form (submit)="$event.preventDefault(); enregistrer(jeton.value)">
+      <input #jeton type="password" autocomplete="off" aria-label="Jeton d'accès" placeholder="Jeton d'accès" />
+      <button class="btn btn-primaire" type="submit">Valider</button>
+    </form>
+  </div>
+}
+
+<main class="page">
+  <router-outlet />
+</main>

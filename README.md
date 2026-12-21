@@ -1,0 +1,129 @@
+# Chants & messes
+
+API Node.js / TypeScript (Fastify) + PostgreSQL pour gérer une bibliothèque de chants,
+préparer une messe, retoucher le brouillon de la feuille de chant et la générer en PDF.
+
+## Interface Angular (dossier `frontend/`)
+
+```bash
+cd frontend && npm install
+npm start            # http://localhost:4200, proxy vers l'API sur le port 3000 (lancer aussi le backend)
+npm test             # tests unitaires (Vitest)
+npm run build        # compile vers frontend/dist/frontend/browser
+```
+
+Une fois compilée, l'interface est **servie par le backend** (même adresse que l'API, un seul déploiement) :
+le dossier est détecté automatiquement, ou indiqué par `FRONTEND_DIST`.
+Écrans disponibles : liste des messes, assemblage d'une messe (infos, image, sections avec chant ou texte libre,
+ordre par glisser-déposer ou boutons ↑↓, ajout/retrait de sections, génération des brouillons, téléchargement des PDF).
+Retouche des brouillons (bouton « Retoucher » sous chaque document) : feuille = blocs (style titre/bloc, étiquette, texte),
+diaporama = diapositives (texte / vide ; la 1re, image + préambule, reste en place) ; ajout, suppression, ↑↓, enregistrement,
+et « Enregistrer et télécharger le PDF ». Régénérer le brouillon efface ces retouches (confirmation demandée).
+Bibliothèque de chants (menu « Chants ») : recherche par titre/auteur, création, modification, suppression.
+Un chant se saisit partie par partie (refrain, couplets) ou en **collant le chant entier** avec des lignes d'étiquette
+(`Refrain :`, `Couplet 1 :`, … ; une étiquette seule répète la partie déjà définie). L'« ordre de chant » peut être
+généré (refrain entre chaque couplet) puis ajusté. Les sections cochées « habituelles » rendent le chant
+prioritaire dans le sélecteur de cette section. Supprimer un chant utilisé demande une seconde confirmation
+et vide ses sections dans les messes concernées (les brouillons déjà générés ne changent pas).
+Si l'API est protégée par `API_TOKEN`, l'interface demande le jeton à la première visite.
+
+Mise en ligne gratuite : voir `DEPLOIEMENT.md` (Neon + Render, `render.yaml` fourni).
+
+## Démarrage du backend
+
+```bash
+npm install
+cp .env.example .env        # puis renseigner DATABASE_URL (Neon, ou PostgreSQL local)
+export $(grep -v '^#' .env | xargs)   # ou définir les variables comme vous préférez
+npm run db:init             # crée les tables et les 14 sections de base
+npm run dev                 # API sur http://localhost:3000
+```
+
+Prérequis : Node 20+. Pour l'import d'une ancienne feuille PDF : `pdftotext` (poppler-utils).
+
+## Importer une feuille existante (pour amorcer la bibliothèque)
+
+```bash
+npm run import:feuille -- "Sainte Famille 27_12_2026.pdf"
+npm run feuille:pdf -- 1 sortie.pdf     # brouillon + PDF de la messe n° 1, sans passer par l'API
+```
+
+L'import crée un chant par section (titre « Ouverture – … (importé) », à renommer) et une messe.
+Il lit des étiquettes du type `Ouverture : couplet 1 :` / `Ouverture : refrain :`.
+Les lignes coupées par la mise en page (sans ponctuation, suivies d'une minuscule) sont recollées.
+
+## Principales routes (préfixe /api)
+
+| Méthode | Route | Rôle |
+|---|---|---|
+| GET | `/chants?q=&section=` | Recherche (titre, auteur) ; `section` = id d'une section habituelle |
+| GET / POST | `/chants`, `/chants/:id` | Lire / créer un chant (parties + ordre de chant) |
+| PUT | `/chants/:id` | Modifier (remplacement complet du contenu) |
+| DELETE | `/chants/:id[?force=true]` | Supprimer ; 409 + liste des messes si le chant est utilisé |
+| GET / POST | `/messes`, `/messes/:id` | Lister / créer (avec les sections de base) / lire |
+| PUT / DELETE | `/messes/:id` | Modifier titre, date, préambule / supprimer |
+| POST / PATCH / DELETE | `/messes/:id/sections[/:sid]` | Ajouter, modifier (chant, texte libre, nom), retirer une section |
+| PUT | `/messes/:id/sections/ordre` | Réordonner : `{ "ids": [..] }` |
+| POST | `/messes/:id/feuille/brouillon[?force=true]` | Générer le brouillon (409 s'il existe déjà, sauf `force`) |
+| GET / PUT | `/messes/:id/feuille/brouillon` | Lire / remplacer les blocs (retouches manuelles) |
+| GET | `/messes/:id/feuille.pdf` | PDF généré à la volée à partir du brouillon |
+| PUT / GET / DELETE | `/messes/:id/image` | Image de la 1re diapositive (corps brut `image/jpeg` ou `image/png`, 1 Mo max) |
+| POST | `/messes/:id/diapos/brouillon[?force=true]` | Générer le brouillon du diaporama (`{"max_lignes": 14}` en option) |
+| GET / PUT | `/messes/:id/diapos/brouillon` | Lire / remplacer les diapositives (`{"diapos":[{"type":"image\|vide\|texte","texte":…}]}`) |
+| GET | `/messes/:id/diapos.pdf` | Diaporama PDF 4:3 (fond bleu marine, texte blanc en gras) |
+
+Exemple de chant :
+
+```json
+{
+  "titre": "Mon chant", "auteur": "Anonyme",
+  "parties": [
+    { "cle": "c1", "type": "couplet", "numero": 1, "texte": "Premier couplet" },
+    { "cle": "r",  "type": "refrain", "texte": "Le refrain" }
+  ],
+  "sequence": ["c1", "r", "c1", "r"],
+  "sections_habituelles": [14]
+}
+```
+
+## Règles de génération de la feuille
+
+- Titre (« Titre JJ/MM/AAAA »), préambule, puis un bloc par partie de la séquence, étiquette « Section : couplet 1 : ».
+- Un refrain qui revient n'est pas réimprimé : étiquette seule (`"repeter_refrain": true` dans le corps de la requête pour tout réimprimer).
+## Règles de génération du diaporama
+
+- 1re diapositive : image + préambule (préambule seul si la messe n'a pas d'image).
+- Une diapositive vide **avant chaque section affichée** et une à la fin (comme dans le diaporama fait à la main).
+- Chant : une diapositive par partie de la séquence ; le refrain est réaffiché à chaque retour.
+- Texte libre : une diapositive par paragraphe (blocs séparés par une ligne vide). Pour le Credo ou le Notre Père,
+  la feuille peut garder une version abrégée (`texte_libre`) et les diapositives une version complète (`texte_diapos`).
+- Section « pas de dia » (`afficher_diapos: false`) : aucune diapositive, pas de diapositive vide.
+- Un texte de plus de 14 lignes est découpé ; la taille de police se réduit automatiquement pour tenir dans la diapositive.
+
+- Les brouillons sont des **copies** : modifier un chant ensuite ne change pas un brouillon existant.
+
+## Sécurité
+
+Si `API_TOKEN` est défini, chaque requête doit envoyer `Authorization: Bearer <jeton>`.
+À définir dès que l'API est publique. (`/api/sante` reste libre.)
+
+## Tests
+
+```bash
+npm test                                                      # tests unitaires
+TEST_DATABASE_URL=postgres://… npm test                        # + intégration (base jetable : les tables sont recréées)
+npm run typecheck
+```
+
+## Pas encore fait
+
+Comptes utilisateurs (seul le jeton `API_TOKEN` existe pour l'instant) ; test sur de vrais Neon/Render.
+
+## Mise à jour d'une base déjà créée avec une version précédente du schéma
+
+```sql
+ALTER TABLE messe_section ADD COLUMN IF NOT EXISTS texte_diapos TEXT;
+ALTER TABLE messe_feuille_bloc ADD COLUMN IF NOT EXISTS style TEXT NOT NULL DEFAULT 'bloc' CHECK (style IN ('titre','bloc'));
+ALTER TABLE messe_diapo DROP CONSTRAINT IF EXISTS messe_diapo_check;
+ALTER TABLE messe_diapo ADD CONSTRAINT messe_diapo_check CHECK (type IN ('vide','image') OR texte IS NOT NULL);
+```

@@ -1,0 +1,104 @@
+/**
+ * Construction du brouillon de la feuille de chant (logique pure, sans base de données).
+ *
+ * Règles, déduites de la feuille faite à la main :
+ *  - un bloc titre (« Sainte Famille 27/12/2026 »), puis le préambule ;
+ *  - pour chaque section : un bloc par partie de la séquence du chant,
+ *    étiquette « Ouverture : couplet 1 : » ;
+ *  - une partie déjà imprimée (refrain qui revient) n'est pas réimprimée :
+ *    on ne met que l'étiquette (option repeterRefrain pour tout réimprimer) ;
+ *  - une section en texte libre donne un bloc « Psaume : » + texte ;
+ *  - une section vide est ignorée et signalée dans les avertissements.
+ */
+export type TypePartie = 'refrain' | 'couplet' | 'autre';
+
+export interface PartieSource {
+  id: number;
+  type: TypePartie;
+  numero: number | null;
+  texte: string;
+}
+
+export interface SectionSource {
+  nom: string;
+  texteLibre: string | null;
+  chant: { titre: string; parties: PartieSource[]; sequence: number[] } | null;
+}
+
+export interface MesseSource {
+  titre: string;
+  dateMesse: string; // YYYY-MM-DD
+  preambule: string | null;
+  sections: SectionSource[];
+}
+
+export interface Bloc {
+  style: 'titre' | 'bloc';
+  etiquette: string | null;
+  texte: string;
+}
+
+export interface OptionsFeuille {
+  repeterRefrain?: boolean;
+}
+
+export function formaterDate(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return m ? `${m[3]}/${m[2]}/${m[1]}` : iso;
+}
+
+export function libellePartie(p: Pick<PartieSource, 'type' | 'numero'>): string | null {
+  if (p.type === 'refrain') return 'refrain';
+  if (p.type === 'couplet') return `couplet ${p.numero ?? ''}`.trim();
+  return null;
+}
+
+export function construireFeuille(
+  messe: MesseSource,
+  options: OptionsFeuille = {},
+): { blocs: Bloc[]; avertissements: string[] } {
+  const blocs: Bloc[] = [];
+  const avertissements: string[] = [];
+
+  blocs.push({
+    style: 'titre',
+    etiquette: null,
+    texte: `${messe.titre} ${formaterDate(messe.dateMesse)}`.trim(),
+  });
+  if (messe.preambule?.trim()) {
+    blocs.push({ style: 'bloc', etiquette: null, texte: messe.preambule.trim() });
+  }
+
+  for (const section of messe.sections) {
+    if (section.chant) {
+      const { parties, sequence, titre } = section.chant;
+      if (sequence.length === 0) {
+        avertissements.push(`Section « ${section.nom} » : le chant « ${titre} » n'a pas d'ordre de chant.`);
+        continue;
+      }
+      const parId = new Map(parties.map((p) => [p.id, p]));
+      const dejaImprimees = new Set<number>();
+      for (const partieId of sequence) {
+        const partie = parId.get(partieId);
+        if (!partie) {
+          avertissements.push(`Section « ${section.nom} » : partie ${partieId} introuvable dans « ${titre} ».`);
+          continue;
+        }
+        const libelle = libellePartie(partie);
+        const etiquette = libelle ? `${section.nom} : ${libelle} :` : `${section.nom} :`;
+        const repetee = dejaImprimees.has(partie.id);
+        dejaImprimees.add(partie.id);
+        blocs.push({
+          style: 'bloc',
+          etiquette,
+          texte: repetee && !options.repeterRefrain ? '' : partie.texte.trim(),
+        });
+      }
+    } else if (section.texteLibre?.trim()) {
+      blocs.push({ style: 'bloc', etiquette: `${section.nom} :`, texte: section.texteLibre.trim() });
+    } else {
+      avertissements.push(`Section « ${section.nom} » : aucun chant ni texte, section ignorée.`);
+    }
+  }
+  return { blocs, avertissements };
+}

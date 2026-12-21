@@ -1,0 +1,16 @@
+# Déploiement « Blueprint » sur Render (offre gratuite). La base de données est externe (Neon).
+services:
+  - type: web
+    name: chants-messe
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:prod
+    healthCheckPath: /api/sante
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: DATABASE_URL
+        sync: false        # à coller dans le tableau de bord Render (chaîne de connexion Neon)
+      - key: API_TOKEN
+        generateValue: true  # jeton généré par Render ; à saisir une fois dans l'application

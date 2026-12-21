@@ -1,0 +1,182 @@
+@if (chargement()) {
+  <p class="vide-liste">Chargement…</p>
+} @else if (!messe()) {
+  <p class="alerte alerte-erreur" role="alert">{{ erreur() || 'Messe introuvable.' }}</p>
+  <a routerLink="/messes">← Retour aux messes</a>
+} @else {
+  @let m = messe()!;
+
+  <div class="entete-editeur">
+    <a class="fil" routerLink="/messes">← Messes</a>
+    <h1>{{ m.titre }}</h1>
+    <span>{{ dateLongue(m.date_messe) }}</span>
+    <span class="etat" role="status" aria-live="polite">{{ etat() }}</span>
+  </div>
+
+  @if (erreur()) {
+    <p class="alerte alerte-erreur" role="alert">{{ erreur() }}</p>
+  }
+
+  <div class="editeur">
+    <div>
+      <!-- Informations de la messe -->
+      <section class="carte" aria-labelledby="titre-infos">
+        <h2 id="titre-infos">La messe</h2>
+        <div class="grille-infos">
+          <div>
+            <label for="champ-titre">Titre</label>
+            <input id="champ-titre" [value]="m.titre" (change)="enregistrerEntete('titre', val($event), $any($event.target))" />
+          </div>
+          <div>
+            <label for="champ-date">Date</label>
+            <input id="champ-date" type="date" [value]="m.date_messe" (change)="enregistrerEntete('date_messe', val($event), $any($event.target))" />
+          </div>
+        </div>
+        <label for="champ-preambule">Préambule (1re diapositive et haut de la feuille)</label>
+        <textarea id="champ-preambule" rows="4" [value]="m.preambule ?? ''" (change)="enregistrerEntete('preambule', val($event), $any($event.target))"></textarea>
+
+        <div class="image-messe">
+          @if (imageUrl()) {
+            <img [src]="imageUrl()" alt="Image de la première diapositive" />
+          } @else {
+            <div class="vide-image">Pas d'image</div>
+          }
+          <div class="actions">
+            <label class="btn btn-petit" for="champ-image" style="margin:0;cursor:pointer;color:inherit;font-size:1rem">
+              {{ m.a_une_image ? 'Changer l\'image' : 'Ajouter une image' }}
+            </label>
+            <input id="champ-image" #fichier type="file" accept="image/jpeg,image/png,image/webp" hidden (change)="choisirImage(fichier)" />
+            @if (m.a_une_image) {
+              <button class="btn btn-petit btn-danger" type="button" (click)="retirerImage()">Retirer l'image</button>
+            }
+            <span class="meta" style="font-size:.8rem;color:var(--encre-douce)">Réduite automatiquement avant l'envoi.</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Sections -->
+      <h2 style="margin-top:1.4rem">Déroulement ({{ sections().length }} sections)</h2>
+      <ol class="sections" cdkDropList cdkDropListLockAxis="y" (cdkDropListDropped)="deposer($event)">
+        @for (s of sections(); track s.id; let i = $index) {
+          <li class="section" cdkDrag [class.a-completer]="estIncomplete(s)">
+            <div class="section-tete">
+              <button class="poignee" type="button" cdkDragHandle aria-label="Glisser pour déplacer la section">⋮⋮</button>
+              <span class="numero" aria-hidden="true">{{ i + 1 }}.</span>
+              <input class="nom" [value]="s.nom" [attr.aria-label]="'Nom de la section ' + (i + 1)" (change)="renommer(s, val($event), $any($event.target))" />
+              <div class="outils">
+                <button class="btn btn-petit" type="button" (click)="deplacer(i, -1)" [disabled]="i === 0" [attr.aria-label]="'Monter ' + s.nom">↑</button>
+                <button class="btn btn-petit" type="button" (click)="deplacer(i, 1)" [disabled]="i === sections().length - 1" [attr.aria-label]="'Descendre ' + s.nom">↓</button>
+                <button class="btn btn-petit btn-danger" type="button" (click)="supprimerSection(s)" [attr.aria-label]="'Retirer ' + s.nom">✕</button>
+              </div>
+            </div>
+
+            <div class="section-corps">
+              <div class="mode" role="group" [attr.aria-label]="'Contenu de ' + s.nom">
+                <button type="button" [class.actif]="mode(s) === 'chant'" [attr.aria-pressed]="mode(s) === 'chant'" (click)="changerMode(s, 'chant')">Chant</button>
+                <button type="button" [class.actif]="mode(s) === 'texte'" [attr.aria-pressed]="mode(s) === 'texte'" (click)="changerMode(s, 'texte')">Texte libre</button>
+              </div>
+
+              @if (mode(s) === 'chant') {
+                @if (s.chant_id) {
+                  <div class="chant-choisi">
+                    <strong>{{ s.chant_titre }}</strong>
+                    <button class="btn btn-petit" type="button" (click)="selecteurPour.set(s.id)">Changer</button>
+                    <button class="btn btn-petit" type="button" (click)="retirerChant(s)">Retirer</button>
+                  </div>
+                } @else if (selecteurPour() !== s.id) {
+                  <div class="chant-choisi">
+                    <button class="btn btn-petit btn-primaire" type="button" (click)="selecteurPour.set(s.id)">Choisir un chant…</button>
+                    <span class="a-completer-texte">À compléter</span>
+                  </div>
+                }
+                @if (selecteurPour() === s.id) {
+                  <app-chant-selecteur [sectionModeleId]="s.section_modele_id" (choisi)="choisirChant(s, $event)" (ferme)="selecteurPour.set(null)" />
+                }
+              } @else {
+                <div>
+                  <label [for]="'texte-' + s.id">Texte (tel qu'il apparaîtra sur la feuille)</label>
+                  <textarea [id]="'texte-' + s.id" rows="3" [value]="s.texte_libre ?? ''" (change)="texteLibre(s, val($event))"></textarea>
+                </div>
+                @if (diapoVisible(s)) {
+                  <div>
+                    <label [for]="'diapos-' + s.id">Texte pour les diapositives (une diapositive par paragraphe ; laisser vide pour reprendre le texte ci-dessus)</label>
+                    <textarea [id]="'diapos-' + s.id" rows="4" [value]="s.texte_diapos ?? ''" (change)="texteDiapos(s, val($event))"></textarea>
+                  </div>
+                } @else {
+                  <button class="btn-lien" type="button" style="justify-self:start" (click)="ouvrirTexteDiapos(s)">Utiliser un texte différent pour les diapositives (ex. Credo complet)</button>
+                }
+              }
+
+              <div class="options-diapos">
+                <label>
+                  <input type="checkbox" [checked]="s.afficher_diapos" (change)="afficherDiapos(s, coche($event))" />
+                  Afficher sur les diapositives
+                </label>
+              </div>
+            </div>
+          </li>
+        } @empty {
+          <li class="carte vide-liste">Aucune section. Ajoutez-en une ci-dessous.</li>
+        }
+      </ol>
+
+      <div class="ajout">
+        <label for="ajout-section" style="margin:0">Ajouter une section :</label>
+        <select id="ajout-section" #choix (change)="ajouterDepuisListe(choix)">
+          <option value="">Choisir…</option>
+          @for (mo of modeles(); track mo.id) {
+            <option [value]="mo.id">{{ mo.nom }}</option>
+          }
+          <option value="perso">Autre (nom libre)…</option>
+        </select>
+        @if (ajoutPerso()) {
+          <form class="ajout-perso" (submit)="$event.preventDefault(); ajouterPerso(nomPerso.value)">
+            <input #nomPerso placeholder="ex. Procession, Bénédiction…" aria-label="Nom de la nouvelle section" autofocus />
+            <button class="btn btn-primaire" type="submit">Ajouter</button>
+            <button class="btn" type="button" (click)="ajoutPerso.set(false)">Annuler</button>
+          </form>
+        }
+      </div>
+    </div>
+
+    <!-- Documents -->
+    <aside class="colonne-laterale" aria-label="Génération des documents">
+      <section class="carte">
+        <h2>Documents</h2>
+
+        @if (nbIncomplets() > 0) {
+          <p class="alerte alerte-attention">{{ nbIncomplets() }} section(s) à compléter : elles seront ignorées.</p>
+        }
+        @if (brouillonsPerimes()) {
+          <p class="alerte alerte-attention">La messe a changé depuis la dernière génération : régénérez le brouillon pour en tenir compte.</p>
+        }
+
+        @for (doc of documents; track doc.type) {
+          <div class="doc">
+            <h3>{{ doc.titre }}</h3>
+            <div class="boutons">
+              <button class="btn btn-primaire" type="button" [disabled]="occupe()[doc.type]" (click)="generer(doc.type)">
+                {{ occupe()[doc.type] ? 'Génération…' : (m[doc.drapeau] ? 'Régénérer le brouillon' : 'Générer le brouillon') }}
+              </button>
+              <a class="btn lien-btn" [class.desactive]="!m[doc.drapeau]" [attr.aria-disabled]="!m[doc.drapeau]" [routerLink]="m[doc.drapeau] ? ['/messes', m.id, 'brouillon', doc.type] : null">Retoucher</a>
+              <button class="btn" type="button" [disabled]="!m[doc.drapeau]" (click)="telecharger(doc.type)">Télécharger le PDF</button>
+            </div>
+            @if (avertissements()[doc.type].length) {
+              <details class="alerte alerte-attention" role="status" [open]="avertissements()[doc.type].length <= 3">
+                <summary>{{ avertissements()[doc.type].length }} point(s) à vérifier</summary>
+                <ul>
+                  @for (a of avertissements()[doc.type]; track a) {
+                    <li>{{ a }}</li>
+                  }
+                </ul>
+              </details>
+            }
+          </div>
+        }
+        <p class="meta" style="font-size:.85rem;color:var(--encre-douce);margin:.4rem 0 0">
+          Le PDF est créé à partir du brouillon. « Retoucher » permet de corriger le brouillon à la main avant de télécharger le PDF. Régénérer le brouillon efface ces retouches.
+        </p>
+      </section>
+    </aside>
+  </div>
+}

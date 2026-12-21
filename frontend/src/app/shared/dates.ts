@@ -1,0 +1,15 @@
+/** Prochain dimanche (aujourd'hui s'il s'agit d'un dimanche), au format AAAA-MM-JJ. */
+export function prochainDimanche(depuis: Date = new Date()): string {
+  const d = new Date(depuis.getFullYear(), depuis.getMonth(), depuis.getDate());
+  d.setDate(d.getDate() + ((7 - d.getDay()) % 7));
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** « dimanche 27 décembre 2026 » à partir de AAAA-MM-JJ (sans décalage de fuseau). */
+export function dateLongue(iso: string): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!m) return iso;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return d.toLocaleDateString('fr-BE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+}
