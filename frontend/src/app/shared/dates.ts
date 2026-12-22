@@ -13,11 +13,3 @@ export function dateLongue(iso: string): string {
   const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
   return d.toLocaleDateString('fr-BE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
-
-/** Nom du PDF de la feuille de chant : « DC 20270301 Sainte Famille » (DC + date AAAAMMJJ + titre). */
-export function nomPdfFeuille(titre: string, dateIso: string): string {
-  return `DC ${dateIso.slice(0, 10).replace(/-/g, '')} ${titre}`
-    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}

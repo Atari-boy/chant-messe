@@ -1,7 +1,6 @@
 import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
-import { nomPdfFeuille } from '../shared/dates';
 import { BlocFeuille, DiapoBrouillon, TypeDocument } from '../models';
 
 /** Élément éditable : un bloc de feuille ou une diapositive (même écran pour les deux documents). */
@@ -10,7 +9,6 @@ interface Element {
   style: 'titre' | 'bloc';
   etiquette: string;
   texte: string;
-  separateur: 'simple' | 'double';
   type: 'image' | 'vide' | 'texte';
 }
 
@@ -34,7 +32,6 @@ export class BrouillonEditeur implements OnInit {
   protected readonly etat = signal('');
   protected readonly modifie = signal(false);
   protected readonly occupe = signal(false);
-  private readonly nomFichier = signal('');
 
   protected readonly problemes = computed(() => {
     const els = this.elements();
@@ -55,10 +52,6 @@ export class BrouillonEditeur implements OnInit {
 
   async ngOnInit() {
     try {
-      this.api.lireMesse(this.id).then(
-        (m) => this.nomFichier.set(this.estFeuille ? nomPdfFeuille(m.titre, m.date_messe) : `Diapos ${m.titre} ${m.date_messe}`),
-        () => undefined, // le nom par défaut suffit
-      );
       if (this.estFeuille) {
         const { blocs } = await this.api.lireBrouillonFeuille(this.id);
         this.charger(blocs.map((b) => this.depuisBloc(b)));
@@ -74,10 +67,10 @@ export class BrouillonEditeur implements OnInit {
   }
 
   private depuisBloc(b: BlocFeuille): Element {
-    return { cle: this.prochaineCle++, style: b.style, etiquette: b.etiquette ?? '', texte: b.texte, separateur: b.separateur ?? 'double', type: 'texte' };
+    return { cle: this.prochaineCle++, style: b.style, etiquette: b.etiquette ?? '', texte: b.texte, type: 'texte' };
   }
   private depuisDiapo(d: DiapoBrouillon): Element {
-    return { cle: this.prochaineCle++, style: 'bloc', etiquette: '', texte: d.texte ?? '', separateur: 'double', type: d.type };
+    return { cle: this.prochaineCle++, style: 'bloc', etiquette: '', texte: d.texte ?? '', type: d.type };
   }
   private charger(els: Element[]) {
     this.elements.set(els);
@@ -109,8 +102,8 @@ export class BrouillonEditeur implements OnInit {
   protected inserer(i: number, genre: 'bloc' | 'texte' | 'vide') {
     const neuf: Element =
       genre === 'vide'
-        ? { cle: this.prochaineCle++, style: 'bloc', etiquette: '', texte: '', separateur: 'double', type: 'vide' }
-        : { cle: this.prochaineCle++, style: 'bloc', etiquette: '', texte: '', separateur: 'double', type: 'texte' };
+        ? { cle: this.prochaineCle++, style: 'bloc', etiquette: '', texte: '', type: 'vide' }
+        : { cle: this.prochaineCle++, style: 'bloc', etiquette: '', texte: '', type: 'texte' };
     this.maj((els) => [...els.slice(0, i + 1), neuf, ...els.slice(i + 1)]);
   }
 
@@ -128,7 +121,6 @@ export class BrouillonEditeur implements OnInit {
           style: e.style,
           etiquette: e.etiquette.trim() || null,
           texte: e.texte,
-          separateur: e.separateur,
         }));
         this.charger((await this.api.enregistrerBrouillonFeuille(this.id, blocs)).blocs.map((b) => this.depuisBloc(b)));
       } else {
@@ -156,7 +148,7 @@ export class BrouillonEditeur implements OnInit {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `${this.nomFichier() || (this.estFeuille ? 'feuille de chant' : 'diaporama')}.pdf`;
+      a.download = this.estFeuille ? 'feuille-de-chant.pdf' : 'diaporama.pdf';
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (e) {

@@ -52,22 +52,6 @@ L'import crée un chant par section (titre « Ouverture – … (importé) », �
 Il lit des étiquettes du type `Ouverture : couplet 1 :` / `Ouverture : refrain :`.
 Les lignes coupées par la mise en page (sans ponctuation, suivies d'une minuscule) sont recollées.
 
-## Réglages de la feuille et des messes (changements du 22/12/2026)
-- Séparateur **double** entre les sections de la feuille de chant ; PDF nommé `DC AAAAMMJJ Titre` (ex. `DC 20270301 Sainte Famille.pdf`).
-- Sections à **étiquette simple** (`section_modele.etiquette_simple`) : Psaume, Alléluia, Credo, Prières universelles, Anamnèse, Notre Père.
-  Sur la feuille : un seul bloc « Psaume : » (texte des parties dans l'ordre de chant, sans « refrain » ni « couplet n »).
-- Alléluia : « Afficher sur les diapositives » **décoché** à l'ajout (`section_modele.afficher_diapos_defaut`).
-- **Chant différent pour le diaporama** (`messe_section.chant_diapos_id`), possible sur toute section (surtout Credo et Notre Père :
-  version courte sur la feuille, version complète projetée). Sans chant de feuille, il est refusé (400).
-- Chant : liens facultatifs `url_ecoute` et `url_partition` (http/https uniquement), affichés dans la liste et dans l'assemblage.
-- **Filets** : simple entre les parties d'un même chant (refrain, couplets), **double** entre deux chants. Chaque bloc du brouillon
-  porte son réglage (`separateur`), modifiable dans l'écran de retouche.
-- **Canevas** (`canevas`, `canevas_section`) : « Messe ordinaire » (14 sections, canevas par défaut, non supprimable) et ceux que vous
-  enregistrez depuis une messe (« Enregistrer comme canevas… » : noms, ordre et affichage sur les diapos des sections, jamais les chants).
-  Une nouvelle messe copie le canevas choisi (liste déroulante à la création) ; page « Gérer les canevas » pour renommer/supprimer.
-  API : `GET/POST /api/canevas` (corps `{nom, messe_id, remplacer?}`), `PATCH/DELETE /api/canevas/:id`, `POST /api/messes` accepte `canevas_id`.
-- Messe : lien vers aelf.org (textes du jour) construit avec la date, ouvert en pop-up si le navigateur l'autorise.
-
 ## Principales routes (préfixe /api)
 
 | Méthode | Route | Rôle |
@@ -136,10 +120,6 @@ npm run typecheck
 Comptes utilisateurs (seul le jeton `API_TOKEN` existe pour l'instant) ; test sur de vrais Neon/Render.
 
 ## Mise à jour d'une base déjà créée avec une version précédente du schéma
-
-`npm run db:init` (et `npm run start:prod`, donc chaque déploiement sur Render) applique automatiquement `db/migrations.sql`,
-qui est rejouable sans risque : rien à faire à la main pour les versions récentes. Les anciennes commandes ci-dessous
-ne servent que pour des bases très anciennes.
 
 ```sql
 ALTER TABLE messe_section ADD COLUMN IF NOT EXISTS texte_diapos TEXT;

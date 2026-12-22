@@ -38,16 +38,6 @@ import { supprimerChantAvecConfirmation } from '../shared/suppression-chant';
               @if (c.auteur) {
                 <span class="auteur"> — {{ c.auteur }}</span>
               }
-              @if (c.url_ecoute || c.url_partition) {
-                <div class="liens-liste">
-                  @if (c.url_ecoute) {
-                    <a [href]="c.url_ecoute" target="_blank" rel="noopener">▶ Écouter</a>
-                  }
-                  @if (c.url_partition) {
-                    <a [href]="c.url_partition" target="_blank" rel="noopener">♪ Partition</a>
-                  }
-                </div>
-              }
               @if (c.sections_habituelles.length) {
                 <div class="pastilles">
                   @for (nom of nomsSections(c); track nom) {

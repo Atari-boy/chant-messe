@@ -10,7 +10,6 @@ import { chantsRoutes } from './routes/chants';
 import { messesRoutes } from './routes/messes';
 import { feuilleRoutes } from './routes/feuille';
 import { diaposRoutes } from './routes/diapos';
-import { canevasRoutes } from './routes/canevas';
 
 export async function buildApp() {
   const app = Fastify({ logger: process.env.NODE_ENV !== 'test' });
@@ -46,7 +45,6 @@ export async function buildApp() {
   await app.register(messesRoutes);
   await app.register(feuilleRoutes);
   await app.register(diaposRoutes);
-  await app.register(canevasRoutes);
 
   // Interface Angular compilée (si présente) + repli sur index.html pour les routes de l'interface
   if (existsSync(config.frontendDist)) {

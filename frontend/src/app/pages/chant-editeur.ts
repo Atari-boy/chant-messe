@@ -21,8 +21,6 @@ export class ChantEditeur implements OnInit {
   protected readonly titre = signal('');
   protected readonly auteur = signal('');
   protected readonly notes = signal('');
-  protected readonly urlEcoute = signal('');
-  protected readonly urlPartition = signal('');
   protected readonly parties = signal<PartieChant[]>([]);
   protected readonly sequence = signal<string[]>([]);
   protected readonly sectionsHab = signal<number[]>([]);
@@ -53,9 +51,6 @@ export class ChantEditeur implements OnInit {
         liste.push(`« ${libelle(p.cle)} » n'est pas dans l'ordre de chant.`);
       }
     }
-    for (const [nom, v] of [['chant', this.urlEcoute()], ['la partition', this.urlPartition()]] as const) {
-      if (v.trim() && !/^https?:\/\/\S+$/i.test(v.trim())) liste.push(`Le lien vers ${nom} doit commencer par http:// ou https://.`);
-    }
     return liste;
   });
   protected readonly peutEnregistrer = computed(() => this.problemes().length === 0 && !this.occupe());
@@ -68,8 +63,6 @@ export class ChantEditeur implements OnInit {
         this.titre.set(c.titre);
         this.auteur.set(c.auteur ?? '');
         this.notes.set(c.notes ?? '');
-        this.urlEcoute.set(c.url_ecoute ?? '');
-        this.urlPartition.set(c.url_partition ?? '');
         this.parties.set(c.parties);
         this.sequence.set(c.sequence);
         this.sectionsHab.set(c.sections_habituelles);
@@ -96,14 +89,6 @@ export class ChantEditeur implements OnInit {
   }
   protected changerAuteur(v: string) {
     this.auteur.set(v);
-    this.touche();
-  }
-  protected changerUrlEcoute(v: string) {
-    this.urlEcoute.set(v);
-    this.touche();
-  }
-  protected changerUrlPartition(v: string) {
-    this.urlPartition.set(v);
     this.touche();
   }
   protected changerNotes(v: string) {
@@ -179,8 +164,6 @@ export class ChantEditeur implements OnInit {
       titre: this.titre().trim(),
       auteur: this.auteur().trim() || null,
       notes: this.notes().trim() || null,
-      url_ecoute: this.urlEcoute().trim() || null,
-      url_partition: this.urlPartition().trim() || null,
       parties: this.parties().map((p) => ({ ...p, texte: p.texte.trim() })),
       sequence: this.sequence(),
       sections_habituelles: this.sectionsHab(),

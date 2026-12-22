@@ -81,8 +81,6 @@ describe('ChantEditeur (nouveau chant)', () => {
       titre: 'Mon chant',
       auteur: null,
       notes: null,
-      url_ecoute: null,
-      url_partition: null,
       parties: [
         { cle: 'refrain', type: 'refrain', numero: null, texte: 'Paroles 0' },
         { cle: 'c1', type: 'couplet', numero: 1, texte: 'Paroles 1' },

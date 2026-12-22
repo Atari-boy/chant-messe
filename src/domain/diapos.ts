@@ -16,8 +16,6 @@ import type { MesseSource, SectionSource } from './feuille';
 export interface SectionDiapoSource extends SectionSource {
   afficherDiapos: boolean;
   texteDiapos: string | null;
-  /** Chant propre au diaporama (ex. Credo complet) ; null = même chant que la feuille. */
-  chantDiapos?: SectionSource['chant'];
 }
 
 export interface MesseDiaposSource extends Omit<MesseSource, 'sections'> {
@@ -67,13 +65,12 @@ export function construireDiapos(
     if (!section.afficherDiapos) continue;
 
     const textes: string[] = [];
-    const chant = section.chantDiapos ?? section.chant;
-    if (chant) {
-      const parId = new Map(chant.parties.map((p) => [p.id, p]));
-      for (const id of chant.sequence) {
+    if (section.chant) {
+      const parId = new Map(section.chant.parties.map((p) => [p.id, p]));
+      for (const id of section.chant.sequence) {
         const p = parId.get(id);
         if (!p) {
-          avertissements.push(`Section « ${section.nom} » : partie ${id} introuvable dans « ${chant.titre} ».`);
+          avertissements.push(`Section « ${section.nom} » : partie ${id} introuvable dans « ${section.chant.titre} ».`);
         } else {
           textes.push(p.texte.trim());
         }

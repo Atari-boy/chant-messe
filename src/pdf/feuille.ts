@@ -58,13 +58,9 @@ export function genererFeuillePdf(titreDocument: string, blocs: Bloc[], opts: Op
       doc.font(font).fontSize(size).fillColor('black').text(t, x(), y, { width: colW });
       y += h;
     };
-    // Filet simple entre les parties d'un même chant, DOUBLE entre deux chants
-    const filet = (double: boolean) => {
-      doc.save().lineWidth(0.5).strokeColor('black');
-      doc.moveTo(x(), y).lineTo(x() + colW, y).stroke();
-      if (double) doc.moveTo(x(), y + 2).lineTo(x() + colW, y + 2).stroke();
-      doc.restore();
-      y += double ? 3 : 1;
+    const filet = () => {
+      doc.save().lineWidth(0.5).strokeColor('black').moveTo(x(), y).lineTo(x() + colW, y).stroke().restore();
+      y += 1;
     };
 
     for (const bloc of blocs) {
@@ -73,7 +69,7 @@ export function genererFeuillePdf(titreDocument: string, blocs: Bloc[], opts: Op
       const sizeT = estTitre ? sE + 1 : sT;
       const hE = bloc.etiquette ? hauteur(bloc.etiquette, FONT_ETIQ, sE) + 1 : 0;
       const hT = bloc.texte ? hauteur(bloc.texte, fontT, sizeT) : 0;
-      const total = padHaut + hE + hT + padBas + (estTitre ? 0 : bloc.separateur === 'double' ? 3 : 1);
+      const total = padHaut + hE + hT + padBas + (estTitre ? 0 : 1);
 
       if (y + total > bas && y > haut) {
         // Le bloc ne tient pas dans le reste de la colonne
@@ -85,7 +81,7 @@ export function genererFeuillePdf(titreDocument: string, blocs: Bloc[], opts: Op
         if (bloc.etiquette) ecrire(bloc.etiquette, FONT_ETIQ, sE, hE);
         if (bloc.texte) ecrire(bloc.texte, fontT, sizeT, hT);
         y += padBas;
-        if (!estTitre) filet(bloc.separateur === 'double');
+        if (!estTitre) filet();
       } else {
         // Bloc plus haut qu'une colonne : écriture ligne à ligne, avec passage de colonne
         const lignes = [
@@ -99,7 +95,7 @@ export function genererFeuillePdf(titreDocument: string, blocs: Bloc[], opts: Op
           ecrire(l.t, l.f, l.s, h);
         }
         y += padBas;
-        if (!estTitre) filet(bloc.separateur === 'double');
+        if (!estTitre) filet();
       }
     }
     doc.end();

@@ -20,15 +20,13 @@ async function chargerSource(c: Db, messeId: number): Promise<MesseDiaposSource>
 
   const secs = (
     await c.query(
-      `SELECT s.nom, s.chant_id, s.chant_diapos_id, s.texte_libre, s.texte_diapos, s.afficher_diapos,
-              COALESCE(mo.etiquette_simple, FALSE) AS etiquette_simple
-         FROM messe_section s LEFT JOIN section_modele mo ON mo.id = s.section_modele_id
-        WHERE s.messe_id = $1 ORDER BY s.position`,
+      `SELECT nom, chant_id, texte_libre, texte_diapos, afficher_diapos
+         FROM messe_section WHERE messe_id = $1 ORDER BY position`,
       [messeId],
     )
   ).rows;
 
-  const chantIds = [...new Set(secs.flatMap((s) => [s.chant_id, s.chant_diapos_id]).filter((x): x is number => x != null))];
+  const chantIds = [...new Set(secs.map((s) => s.chant_id).filter((x): x is number => x != null))];
   const chants = new Map<number, NonNullable<SectionSource['chant']>>();
   if (chantIds.length) {
     const ch = await c.query('SELECT id, titre FROM chant WHERE id = ANY($1)', [chantIds]);
@@ -54,16 +52,14 @@ async function chargerSource(c: Db, messeId: number): Promise<MesseDiaposSource>
       texteLibre: s.texte_libre,
       texteDiapos: s.texte_diapos,
       afficherDiapos: s.afficher_diapos,
-      etiquetteSimple: s.etiquette_simple,
       chant: s.chant_id ? (chants.get(s.chant_id) ?? null) : null,
-      chantDiapos: s.chant_diapos_id ? (chants.get(s.chant_diapos_id) ?? null) : null,
     })),
   };
 }
 
 export async function lireBrouillonFeuille(messeId: number, db: Db = pool): Promise<Bloc[]> {
   const { rows } = await db.query(
-    'SELECT style, etiquette, texte, separateur FROM messe_feuille_bloc WHERE messe_id = $1 ORDER BY position',
+    'SELECT style, etiquette, texte FROM messe_feuille_bloc WHERE messe_id = $1 ORDER BY position',
     [messeId],
   );
   return rows;
@@ -73,8 +69,8 @@ async function ecrireBlocs(c: Db, messeId: number, blocs: Bloc[]) {
   await c.query('DELETE FROM messe_feuille_bloc WHERE messe_id = $1', [messeId]);
   for (const [i, b] of blocs.entries()) {
     await c.query(
-      'INSERT INTO messe_feuille_bloc (messe_id, position, style, etiquette, texte, separateur) VALUES ($1,$2,$3,$4,$5,$6)',
-      [messeId, i + 1, b.style, b.etiquette || null, b.texte, b.separateur],
+      'INSERT INTO messe_feuille_bloc (messe_id, position, style, etiquette, texte) VALUES ($1,$2,$3,$4,$5)',
+      [messeId, i + 1, b.style, b.etiquette || null, b.texte],
     );
   }
 }

@@ -3,7 +3,6 @@ import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom, tap } from 'rxjs';
 import {
   BlocFeuille,
-  Canevas,
   Chant,
   DiapoBrouillon,
   ChantResume,
@@ -80,7 +79,7 @@ export class ApiService {
   listerMesses() {
     return this.appel(firstValueFrom(this.http.get<MesseResume[]>('/api/messes')));
   }
-  creerMesse(m: { titre: string; date_messe: string; canevas_id?: number | null }) {
+  creerMesse(m: { titre: string; date_messe: string }) {
     return this.appel(firstValueFrom(this.http.post<Messe>('/api/messes', m)));
   }
   lireMesse(id: number) {
@@ -133,22 +132,6 @@ export class ApiService {
     return this.appel(
       firstValueFrom(this.http.delete<{ sections_videes: number }>(`/api/chants/${id}`, { params: force ? { force: 'true' } : {} })),
     );
-  }
-
-  // ---------- Canevas ----------
-  listerCanevas() {
-    return this.appel(firstValueFrom(this.http.get<Canevas[]>('/api/canevas')));
-  }
-  enregistrerCanevas(c: { nom: string; messe_id: number; remplacer?: boolean }) {
-    return this.appel(
-      firstValueFrom(this.http.post<{ id: number; nom: string; nb_sections: number; remplace: boolean }>('/api/canevas', c)),
-    );
-  }
-  renommerCanevas(id: number, nom: string) {
-    return this.appel(firstValueFrom(this.http.patch<Canevas>(`/api/canevas/${id}`, { nom })));
-  }
-  supprimerCanevas(id: number) {
-    return this.appel(firstValueFrom(this.http.delete<void>(`/api/canevas/${id}`)));
   }
 
   // ---------- Image de la messe ----------

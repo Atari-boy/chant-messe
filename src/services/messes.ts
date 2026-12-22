@@ -2,7 +2,7 @@ import { pool, tx, type Db } from '../db';
 import { HttpError, introuvable } from '../errors';
 
 export async function listerSectionsModele() {
-  const { rows } = await pool.query('SELECT id, ordre, nom, etiquette_simple, afficher_diapos_defaut FROM section_modele ORDER BY ordre');
+  const { rows } = await pool.query('SELECT id, ordre, nom FROM section_modele ORDER BY ordre');
   return rows;
 }
 
@@ -25,12 +25,8 @@ export async function lireMesse(id: number, db: Db = pool) {
   if (!m.rows[0]) return null;
   const s = await db.query(
     `SELECT s.id, s.position, s.nom, s.section_modele_id, s.chant_id, c.titre AS chant_titre,
-            c.url_ecoute AS chant_url_ecoute, c.url_partition AS chant_url_partition,
-            s.chant_diapos_id, cd.titre AS chant_diapos_titre,
             s.texte_libre, s.texte_diapos, s.afficher_diapos
-       FROM messe_section s
-       LEFT JOIN chant c ON c.id = s.chant_id
-       LEFT JOIN chant cd ON cd.id = s.chant_diapos_id
+       FROM messe_section s LEFT JOIN chant c ON c.id = s.chant_id
       WHERE s.messe_id = $1 ORDER BY s.position`,
     [id],
   );
@@ -42,7 +38,6 @@ export async function creerMesse(input: {
   date_messe: string;
   preambule?: string | null;
   avec_sections_modele: boolean;
-  canevas_id?: number | null;
 }) {
   return tx(async (c) => {
     const r = await c.query('INSERT INTO messe (titre, date_messe, preambule) VALUES ($1,$2,$3) RETURNING id', [
@@ -52,25 +47,11 @@ export async function creerMesse(input: {
     ]);
     const id: number = r.rows[0].id;
     if (input.avec_sections_modele) {
-      // Sections copiées depuis le canevas choisi (par défaut : « Messe ordinaire »)
-      const canevas = input.canevas_id
-        ? (await c.query('SELECT id FROM canevas WHERE id = $1', [input.canevas_id])).rows[0]
-        : (await c.query('SELECT id FROM canevas WHERE par_defaut')).rows[0];
-      if (input.canevas_id && !canevas) throw introuvable('Canevas');
-      if (canevas) {
-        await c.query(
-          `INSERT INTO messe_section (messe_id, position, nom, section_modele_id, afficher_diapos)
-           SELECT $1, position, nom, section_modele_id, afficher_diapos
-             FROM canevas_section WHERE canevas_id = $2 ORDER BY position`,
-          [id, canevas.id],
-        );
-      } else {
-        await c.query(
-          `INSERT INTO messe_section (messe_id, position, nom, section_modele_id, afficher_diapos)
-           SELECT $1, ordre, nom, id, afficher_diapos_defaut FROM section_modele ORDER BY ordre`,
-          [id],
-        );
-      }
+      await c.query(
+        `INSERT INTO messe_section (messe_id, position, nom, section_modele_id)
+         SELECT $1, ordre, nom, id FROM section_modele ORDER BY ordre`,
+        [id],
+      );
     }
     return lireMesse(id, c);
   });
@@ -117,28 +98,17 @@ export async function ajouterSection(
     nom: string;
     section_modele_id?: number | null;
     chant_id?: number | null;
-    chant_diapos_id?: number | null;
     texte_libre?: string | null;
     texte_diapos?: string | null;
-    afficher_diapos?: boolean;
+    afficher_diapos: boolean;
     position?: number;
   },
 ) {
   if (input.chant_id && input.texte_libre) {
     throw new HttpError(400, 'Une section contient un chant OU un texte libre, pas les deux');
   }
-  if (input.chant_diapos_id && !input.chant_id) {
-    throw new HttpError(400, 'Un chant différent pour le diaporama suppose un chant pour la feuille de chant');
-  }
   return tx(async (c) => {
     await verifierMesse(c, messeId);
-    let afficher = input.afficher_diapos;
-    if (afficher === undefined) {
-      const modele = input.section_modele_id
-        ? (await c.query('SELECT afficher_diapos_defaut FROM section_modele WHERE id = $1', [input.section_modele_id])).rows[0]
-        : null;
-      afficher = modele ? modele.afficher_diapos_defaut : true;
-    }
     const max: number = (
       await c.query('SELECT COALESCE(max(position), 0) AS m FROM messe_section WHERE messe_id = $1', [messeId])
     ).rows[0].m;
@@ -148,18 +118,17 @@ export async function ajouterSection(
       pos,
     ]);
     const r = await c.query(
-      `INSERT INTO messe_section (messe_id, position, nom, section_modele_id, chant_id, chant_diapos_id, texte_libre, texte_diapos, afficher_diapos)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+      `INSERT INTO messe_section (messe_id, position, nom, section_modele_id, chant_id, texte_libre, texte_diapos, afficher_diapos)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
       [
         messeId,
         pos,
         input.nom,
         input.section_modele_id ?? null,
         input.chant_id ?? null,
-        input.chant_id ? (input.chant_diapos_id ?? null) : null,
         input.texte_libre?.trim() ? input.texte_libre : null,
         input.texte_diapos?.trim() ? input.texte_diapos : null,
-        afficher,
+        input.afficher_diapos,
       ],
     );
     await toucher(c, messeId);
@@ -173,7 +142,6 @@ export async function modifierSection(
   patch: {
     nom?: string;
     chant_id?: number | null;
-    chant_diapos_id?: number | null;
     texte_libre?: string | null;
     texte_diapos?: string | null;
     afficher_diapos?: boolean;
@@ -189,8 +157,6 @@ export async function modifierSection(
     if (!cur) throw introuvable('Section');
     let chantId: number | null = cur.chant_id;
     let texteLibre: string | null = cur.texte_libre;
-    let chantDiaposId: number | null = cur.chant_diapos_id;
-    if (patch.chant_diapos_id !== undefined) chantDiaposId = patch.chant_diapos_id;
     if (patch.chant_id !== undefined) {
       chantId = patch.chant_id;
       if (chantId) texteLibre = null; // choisir un chant remplace le texte libre
@@ -199,12 +165,8 @@ export async function modifierSection(
       texteLibre = patch.texte_libre?.trim() ? patch.texte_libre : null;
       if (texteLibre) chantId = null; // et inversement
     }
-    if (!chantId) chantDiaposId = null; // le chant du diaporama n'a de sens qu'avec un chant de feuille
-    if (patch.chant_diapos_id && !chantId) {
-      throw new HttpError(400, 'Un chant différent pour le diaporama suppose un chant pour la feuille de chant');
-    }
     await c.query(
-      `UPDATE messe_section SET nom=$3, chant_id=$4, texte_libre=$5, texte_diapos=$6, afficher_diapos=$7, chant_diapos_id=$8
+      `UPDATE messe_section SET nom=$3, chant_id=$4, texte_libre=$5, texte_diapos=$6, afficher_diapos=$7
         WHERE id=$1 AND messe_id=$2`,
       [
         sectionId,
@@ -214,7 +176,6 @@ export async function modifierSection(
         texteLibre,
         patch.texte_diapos !== undefined ? (patch.texte_diapos?.trim() ? patch.texte_diapos : null) : cur.texte_diapos,
         patch.afficher_diapos ?? cur.afficher_diapos,
-        chantDiaposId,
       ],
     );
     await toucher(c, messeId);

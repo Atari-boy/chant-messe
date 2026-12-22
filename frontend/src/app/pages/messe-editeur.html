@@ -32,11 +32,6 @@
             <input id="champ-date" type="date" [value]="m.date_messe" (change)="enregistrerEntete('date_messe', val($event), $any($event.target))" />
           </div>
         </div>
-        @if (urlAelf(m.date_messe); as aelf) {
-          <p class="lien-externe">
-            <a [href]="aelf" target="_blank" rel="noopener" (click)="ouvrirAelf($event, aelf)">Textes du jour sur aelf.org ↗</a>
-          </p>
-        }
         <label for="champ-preambule">Préambule (1re diapositive et haut de la feuille)</label>
         <textarea id="champ-preambule" rows="4" [value]="m.preambule ?? ''" (change)="enregistrerEntete('preambule', val($event), $any($event.target))"></textarea>
 
@@ -84,33 +79,10 @@
               @if (mode(s) === 'chant') {
                 @if (s.chant_id) {
                   <div class="chant-choisi">
-                    @if (s.chant_diapos_id) {
-                      <span class="etiquette-doc">Feuille de chant :</span>
-                    }
                     <strong>{{ s.chant_titre }}</strong>
                     <button class="btn btn-petit" type="button" (click)="selecteurPour.set(s.id)">Changer</button>
                     <button class="btn btn-petit" type="button" (click)="retirerChant(s)">Retirer</button>
-                    @if (s.chant_url_ecoute) {
-                      <a class="lien-chant" [href]="s.chant_url_ecoute" target="_blank" rel="noopener" title="Écouter le chant">▶ Écouter</a>
-                    }
-                    @if (s.chant_url_partition) {
-                      <a class="lien-chant" [href]="s.chant_url_partition" target="_blank" rel="noopener" title="Ouvrir la partition">♪ Partition</a>
-                    }
                   </div>
-                  @if (s.chant_diapos_id) {
-                    <div class="chant-choisi">
-                      <span class="etiquette-doc">Diaporama :</span>
-                      <strong>{{ s.chant_diapos_titre }}</strong>
-                      <button class="btn btn-petit" type="button" (click)="selecteurDiaposPour.set(s.id)">Changer</button>
-                      <button class="btn btn-petit" type="button" (click)="retirerChantDiapos(s)">Même chant que la feuille</button>
-                    </div>
-                  } @else if (selecteurDiaposPour() !== s.id) {
-                    <button class="btn-lien" type="button" style="justify-self:start" (click)="selecteurDiaposPour.set(s.id)">Utiliser un autre chant pour le diaporama (ex. version complète)</button>
-                  }
-                  @if (selecteurDiaposPour() === s.id) {
-                    <p class="meta" style="margin:.2rem 0">Chant à projeter dans le diaporama :</p>
-                    <app-chant-selecteur [sectionModeleId]="s.section_modele_id" (choisi)="choisirChantDiapos(s, $event)" (ferme)="selecteurDiaposPour.set(null)" />
-                  }
                 } @else if (selecteurPour() !== s.id) {
                   <div class="chant-choisi">
                     <button class="btn btn-petit btn-primaire" type="button" (click)="selecteurPour.set(s.id)">Choisir un chant…</button>
@@ -157,7 +129,6 @@
           }
           <option value="perso">Autre (nom libre)…</option>
         </select>
-        <button class="btn" type="button" style="margin-left:auto" (click)="enregistrerCanevas()" title="Garde la liste des sections (sans les chants) pour créer d'autres messes du même type">Enregistrer comme canevas…</button>
         @if (ajoutPerso()) {
           <form class="ajout-perso" (submit)="$event.preventDefault(); ajouterPerso(nomPerso.value)">
             <input #nomPerso placeholder="ex. Procession, Bénédiction…" aria-label="Nom de la nouvelle section" autofocus />
@@ -166,9 +137,6 @@
           </form>
         }
       </div>
-      @if (infoCanevas()) {
-        <p class="alerte alerte-ok" role="status">{{ infoCanevas() }}</p>
-      }
     </div>
 
     <!-- Documents -->
