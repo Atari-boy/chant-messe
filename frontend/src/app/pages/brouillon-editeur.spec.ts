@@ -11,6 +11,7 @@ describe('BrouillonEditeur', () => {
     lireBrouillonDiapos: vi.fn(),
     enregistrerBrouillonDiapos: vi.fn(),
     telechargerPdf: vi.fn(),
+    lireMesse: vi.fn(),
   };
 
   async function creer(type: 'feuille' | 'diapos') {
@@ -39,6 +40,7 @@ describe('BrouillonEditeur', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    api.lireMesse.mockResolvedValue({ titre: 'Sainte Famille', date_messe: '2027-03-01' });
     api.lireBrouillonFeuille.mockResolvedValue({
       blocs: [
         { style: 'titre', etiquette: null, texte: 'Fête 27/12/2026' },
@@ -72,7 +74,21 @@ describe('BrouillonEditeur', () => {
     expect(api.enregistrerBrouillonFeuille.mock.calls[0]![0]).toBe(7);
     expect(blocs.map((b: { texte: string }) => b.texte)).toEqual(['Texte B corrigé', 'Fête 27/12/2026']);
     expect(blocs[0].etiquette).toBe('Ouverture : refrain :');
+    expect(blocs.map((b: { separateur: string }) => b.separateur)).toEqual(['double', 'double']);
     expect(blocs[1].etiquette).toBeNull();
+  });
+
+  it('feuille : le filet sous un bloc se règle (simple / double)', async () => {
+    const f = await creer('feuille');
+    const choix = racine(f).querySelector<HTMLSelectElement>('select[aria-label="Filet sous le bloc 2"]')!;
+    expect(choix.value).toBe('double');
+    choix.value = 'simple';
+    choix.dispatchEvent(new Event('change'));
+    await f.whenStable();
+    f.detectChanges();
+    bouton(f, 'Enregistrer').click();
+    await f.whenStable();
+    expect(api.enregistrerBrouillonFeuille.mock.calls[0]![1][1].separateur).toBe('simple');
   });
 
   it('feuille : ajoute et supprime des blocs', async () => {

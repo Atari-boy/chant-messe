@@ -54,6 +54,10 @@
               <option value="titre" [selected]="e.style === 'titre'">Titre</option>
             </select>
             @if (e.style === 'bloc') {
+              <select [attr.aria-label]="'Filet sous le bloc ' + (i + 1)" title="Filet sous ce bloc : simple dans un même chant, double entre deux chants" [value]="e.separateur" (change)="champ(e.cle, { separateur: $any($event.target).value })">
+                <option value="simple" [selected]="e.separateur === 'simple'">Filet simple</option>
+                <option value="double" [selected]="e.separateur === 'double'">Filet double</option>
+              </select>
               <input
                 [attr.aria-label]="'Étiquette du bloc ' + (i + 1)"
                 placeholder="Étiquette (ex. Communion : refrain :)"

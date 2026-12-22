@@ -16,3 +16,13 @@ describe('dates', () => {
     expect(dateLongue('2026-12-27')).toContain('2026');
   });
 });
+
+import { nomPdfFeuille } from './dates';
+describe('nomPdfFeuille', () => {
+  it('DC + date AAAAMMJJ + titre', () => {
+    expect(nomPdfFeuille('Sainte Famille', '2027-03-01')).toBe('DC 20270301 Sainte Famille');
+  });
+  it('retire les caractères interdits dans un nom de fichier', () => {
+    expect(nomPdfFeuille('Noël : messe/nuit', '2026-12-24')).toBe('DC 20261224 Noël messenuit');
+  });
+});

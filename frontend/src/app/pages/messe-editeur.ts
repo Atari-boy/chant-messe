@@ -4,7 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService, ErreurApi } from '../api.service';
 import { ChantResume, Messe, ResultatGeneration, Section, SectionModele, SectionModif, TypeDocument } from '../models';
 import { ChantSelecteur } from '../shared/chant-selecteur';
-import { dateLongue } from '../shared/dates';
+import { dateLongue, nomPdfFeuille } from '../shared/dates';
 import { redimensionnerImage } from '../shared/image';
 
 type Mode = 'chant' | 'texte';
@@ -26,6 +26,7 @@ export class MesseEditeur implements OnInit, OnDestroy {
   protected readonly chargement = signal(true);
   protected readonly erreur = signal('');
   protected readonly etat = signal('');
+  protected readonly infoCanevas = signal('');
   protected readonly selecteurPour = signal<number | null>(null);
   protected readonly diapoOuvert = signal<ReadonlySet<number>>(new Set());
   protected readonly ajoutPerso = signal(false);
@@ -36,6 +37,7 @@ export class MesseEditeur implements OnInit, OnDestroy {
   private urlImage: string | null = null;
   private minuteurEtat: ReturnType<typeof setTimeout> | undefined;
 
+  protected readonly selecteurDiaposPour = signal<number | null>(null);
   protected readonly documents: { type: TypeDocument; titre: string; drapeau: 'a_brouillon_feuille' | 'a_brouillon_diapos' }[] = [
     { type: 'feuille', titre: 'Feuille de chant', drapeau: 'a_brouillon_feuille' },
     { type: 'diapos', titre: 'Diaporama', drapeau: 'a_brouillon_diapos' },
@@ -206,6 +208,27 @@ export class MesseEditeur implements OnInit, OnDestroy {
     return this.patch(s, { chant_id: null });
   }
 
+  // Chant différent pour le diaporama (ex. Credo ou Notre Père en version complète)
+  protected async choisirChantDiapos(s: Section, chant: ChantResume) {
+    this.selecteurDiaposPour.set(null);
+    await this.patch(s, { chant_diapos_id: chant.id });
+  }
+  protected retirerChantDiapos(s: Section) {
+    return this.patch(s, { chant_diapos_id: null });
+  }
+
+  /** Textes du jour sur aelf.org (lien construit avec la date de la messe), si possible dans une fenêtre pop-up. */
+  protected urlAelf(date: string) {
+    return /^\d{4}-\d{2}-\d{2}$/.test(date) ? `https://www.aelf.org/${date}/romain/messe#messe1_lecture4` : null;
+  }
+  protected ouvrirAelf(evenement: Event, url: string) {
+    const fenetre = window.open(url, 'aelf', 'popup=yes,width=900,height=800,resizable=yes,scrollbars=yes');
+    if (fenetre) {
+      fenetre.opener = null;
+      evenement.preventDefault(); // le pop-up s'est ouvert : pas besoin de l'onglet du lien
+    } // sinon (pop-up bloqué) : le lien s'ouvre normalement dans un nouvel onglet
+  }
+
   protected async texteLibre(s: Section, valeur: string) {
     if (valeur.trim() === (s.texte_libre ?? '').trim()) return;
     await this.patch(s, { texte_libre: valeur.trim() || null });
@@ -230,6 +253,27 @@ export class MesseEditeur implements OnInit, OnDestroy {
       await this.api.supprimerSection(this.id, s.id);
       this.sections.set((await this.api.lireMesse(this.id)).sections);
     });
+  }
+
+  /** Enregistre les sections de la messe (noms, ordre, affichage sur les diapos ; pas les chants) comme canevas. */
+  protected async enregistrerCanevas() {
+    const nom = window.prompt('Nom du canevas (ex. Noël, Pâques) :', '')?.trim();
+    if (!nom) return;
+    this.erreur.set('');
+    this.infoCanevas.set('');
+    try {
+      let r;
+      try {
+        r = await this.api.enregistrerCanevas({ nom, messe_id: this.id });
+      } catch (e) {
+        if (!(e instanceof ErreurApi) || e.statut !== 409) throw e;
+        if (!confirm(`Un canevas « ${nom} » existe déjà. Le remplacer par les sections de cette messe ?`)) return;
+        r = await this.api.enregistrerCanevas({ nom, messe_id: this.id, remplacer: true });
+      }
+      this.infoCanevas.set(`Canevas « ${r.nom} » ${r.remplace ? 'remplacé' : 'enregistré'} (${r.nb_sections} sections). Il est proposé à la création d'une messe.`);
+    } catch (e) {
+      this.erreur.set((e as Error).message);
+    }
   }
 
   // ---------- Ordre ----------
@@ -324,7 +368,10 @@ export class MesseEditeur implements OnInit, OnDestroy {
       const blob = await this.api.telechargerPdf(this.id, type);
       const lien = document.createElement('a');
       const url = URL.createObjectURL(blob);
-      const nom = `${type === 'feuille' ? 'Feuille' : 'Diapos'} ${m.titre} ${m.date_messe}`.replace(/[^\p{L}\p{N} ._-]/gu, '');
+      const nom =
+        type === 'feuille'
+          ? nomPdfFeuille(m.titre, m.date_messe)
+          : `Diapos ${m.titre} ${m.date_messe}`.replace(/[^\p{L}\p{N} ._-]/gu, '');
       lien.href = url;
       lien.download = `${nom}.pdf`;
       lien.click();

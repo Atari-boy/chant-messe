@@ -83,3 +83,15 @@ test('image sans préambule : diapositive image sans texte', () => {
   const r = construireDiapos(base([sec('Psaume', { texteLibre: 'P' })], { preambule: null }));
   assert.deepEqual(r.diapos[0], { type: 'image', texte: null });
 });
+
+test('chant différent pour le diaporama (ex. Credo complet) ; la feuille garde le sien', () => {
+  const complet = {
+    titre: 'Credo complet',
+    parties: [{ id: 9, type: 'autre' as const, numero: null, texte: 'Je crois en Dieu (version complète)' }],
+    sequence: [9],
+  };
+  const r = resume(base([sec('Credo', { chant, chantDiapos: complet })], { aImage: false, preambule: null }));
+  assert.deepEqual(r, ['vide', 'Je crois en Dieu (version complète)', 'vide']);
+  const meme = resume(base([sec('Credo', { chant })], { aImage: false, preambule: null }));
+  assert.deepEqual(meme, ['vide', 'Couplet un', 'Refrain', 'Couplet un', 'Refrain', 'vide']);
+});

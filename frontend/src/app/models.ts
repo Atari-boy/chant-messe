@@ -13,6 +13,10 @@ export interface Section {
   section_modele_id: number | null;
   chant_id: number | null;
   chant_titre: string | null;
+  chant_url_ecoute: string | null;
+  chant_url_partition: string | null;
+  chant_diapos_id: number | null;
+  chant_diapos_titre: string | null;
   texte_libre: string | null;
   texte_diapos: string | null;
   afficher_diapos: boolean;
@@ -31,12 +35,16 @@ export interface SectionModele {
   id: number;
   ordre: number;
   nom: string;
+  etiquette_simple?: boolean;
+  afficher_diapos_defaut?: boolean;
 }
 
 export interface ChantResume {
   id: number;
   titre: string;
   auteur: string | null;
+  url_ecoute?: string | null;
+  url_partition?: string | null;
   sections_habituelles: number[];
 }
 
@@ -50,6 +58,7 @@ export interface ResultatGeneration {
 export interface SectionModif {
   nom?: string;
   chant_id?: number | null;
+  chant_diapos_id?: number | null;
   texte_libre?: string | null;
   texte_diapos?: string | null;
   afficher_diapos?: boolean;
@@ -70,6 +79,8 @@ export interface Chant {
   titre: string;
   auteur: string | null;
   notes: string | null;
+  url_ecoute: string | null;
+  url_partition: string | null;
   parties: PartieChant[];
   sequence: string[]; // clés des parties, dans l'ordre de chant
   sections_habituelles: number[];
@@ -87,10 +98,21 @@ export interface BlocFeuille {
   style: 'titre' | 'bloc';
   etiquette: string | null;
   texte: string;
+  /** Filet sous le bloc : simple dans un même chant, double entre deux chants. */
+  separateur: 'simple' | 'double';
 }
 
 /** Diapositive du brouillon du diaporama. */
 export interface DiapoBrouillon {
   type: 'image' | 'vide' | 'texte';
   texte: string | null;
+}
+
+/** Canevas de messe : liste de sections servant de point de départ à une nouvelle messe. */
+export interface Canevas {
+  id: number;
+  nom: string;
+  par_defaut: boolean;
+  nb_sections: number;
+  sections: { nom: string; afficher_diapos: boolean }[];
 }

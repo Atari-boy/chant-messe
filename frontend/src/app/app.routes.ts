@@ -13,6 +13,7 @@ export const routes: Routes = [
     title: 'Retouche du brouillon',
     loadComponent: () => import('./pages/brouillon-editeur').then((m) => m.BrouillonEditeur),
   },
+  { path: 'canevas', title: 'Canevas', loadComponent: () => import('./pages/canevas-liste').then((m) => m.CanevasListe) },
   { path: 'chants', title: 'Chants', loadComponent: () => import('./pages/chants-liste').then((m) => m.ChantsListe) },
   {
     path: 'chants/nouveau',

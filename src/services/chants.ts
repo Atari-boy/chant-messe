@@ -20,7 +20,7 @@ export async function listerChants(opts: { q?: string; section?: number; limite?
   }
   params.push(opts.limite ?? 200);
   const { rows } = await pool.query(
-    `SELECT c.id, c.titre, c.auteur,
+    `SELECT c.id, c.titre, c.auteur, c.url_ecoute, c.url_partition,
             COALESCE((SELECT array_agg(h.section_id ORDER BY h.section_id)
                         FROM chant_section_habituelle h WHERE h.chant_id = c.id), '{}') AS sections_habituelles
        FROM chant c
@@ -33,7 +33,7 @@ export async function listerChants(opts: { q?: string; section?: number; limite?
 }
 
 export async function lireChant(id: number, db: Db = pool) {
-  const c = await db.query('SELECT id, titre, auteur, notes FROM chant WHERE id = $1', [id]);
+  const c = await db.query('SELECT id, titre, auteur, notes, url_ecoute, url_partition FROM chant WHERE id = $1', [id]);
   const chant = c.rows[0];
   if (!chant) return null;
   // Requêtes en série : un client de transaction n'accepte pas les requêtes parallèles
@@ -73,10 +73,12 @@ async function ecrireContenu(db: Db, chantId: number, input: ChantInputT) {
 
 export async function creerChant(input: ChantInputT) {
   return tx(async (c) => {
-    const r = await c.query('INSERT INTO chant (titre, auteur, notes) VALUES ($1,$2,$3) RETURNING id', [
+    const r = await c.query('INSERT INTO chant (titre, auteur, notes, url_ecoute, url_partition) VALUES ($1,$2,$3,$4,$5) RETURNING id', [
       input.titre,
       input.auteur ?? null,
       input.notes ?? null,
+      input.url_ecoute ?? null,
+      input.url_partition ?? null,
     ]);
     const id: number = r.rows[0].id;
     await ecrireContenu(c, id, input);
@@ -86,11 +88,13 @@ export async function creerChant(input: ChantInputT) {
 
 export async function modifierChant(id: number, input: ChantInputT) {
   return tx(async (c) => {
-    const r = await c.query('UPDATE chant SET titre=$2, auteur=$3, notes=$4 WHERE id=$1', [
+    const r = await c.query('UPDATE chant SET titre=$2, auteur=$3, notes=$4, url_ecoute=$5, url_partition=$6 WHERE id=$1', [
       id,
       input.titre,
       input.auteur ?? null,
       input.notes ?? null,
+      input.url_ecoute ?? null,
+      input.url_partition ?? null,
     ]);
     if (!r.rowCount) throw introuvable('Chant');
     // Remplacement complet du contenu (la séquence part avec les parties, en cascade)
@@ -103,9 +107,10 @@ export async function modifierChant(id: number, input: ChantInputT) {
 
 export async function utilisationsChant(id: number) {
   const { rows } = await pool.query(
-    `SELECT m.id AS messe_id, m.titre, m.date_messe, s.nom AS section
+    `SELECT m.id AS messe_id, m.titre, m.date_messe,
+            s.nom || CASE WHEN s.chant_id = $1 THEN '' ELSE ' (diaporama)' END AS section
        FROM messe_section s JOIN messe m ON m.id = s.messe_id
-      WHERE s.chant_id = $1
+      WHERE s.chant_id = $1 OR s.chant_diapos_id = $1
       ORDER BY m.date_messe DESC, s.position`,
     [id],
   );
