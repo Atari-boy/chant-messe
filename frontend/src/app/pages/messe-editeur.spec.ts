@@ -12,6 +12,10 @@ const section = (id: number, nom: string, extra: Partial<Section> = {}): Section
   section_modele_id: id,
   chant_id: null,
   chant_titre: null,
+  chant_url_ecoute: null,
+  chant_url_partition: null,
+  chant_diapos_id: null,
+  chant_diapos_titre: null,
   texte_libre: null,
   texte_diapos: null,
   afficher_diapos: true,
@@ -43,6 +47,7 @@ describe('MesseEditeur', () => {
     reordonnerSections: vi.fn(),
     modifierSection: vi.fn(),
     genererBrouillon: vi.fn(),
+    enregistrerCanevas: vi.fn(),
   };
 
   beforeEach(() => {
@@ -92,5 +97,31 @@ describe('MesseEditeur', () => {
     const boutons = [...el.querySelectorAll<HTMLButtonElement>('.doc button')].filter((b) => b.textContent?.includes('Télécharger'));
     expect(boutons.length).toBe(2);
     expect(boutons.every((b) => b.disabled)).toBe(true);
+  });
+
+  it('lien AELF construit avec la date de la messe', async () => {
+    const f = await creer();
+    const a = (f.nativeElement as HTMLElement).querySelector<HTMLAnchorElement>('.lien-externe a')!;
+    expect(a.getAttribute('href')).toBe(`https://www.aelf.org/${messe.date_messe}/romain/messe#messe1_lecture4`);
+    expect(a.getAttribute('target')).toBe('_blank');
+  });
+
+  it('enregistre la messe comme canevas, avec remplacement après confirmation si le nom existe', async () => {
+    const { ErreurApi } = await import('../api.service');
+    vi.spyOn(window, 'prompt').mockReturnValue('Noël');
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    api.enregistrerCanevas
+      .mockRejectedValueOnce(new ErreurApi('Un canevas « Noël » existe déjà', 409, { existe: true }))
+      .mockResolvedValueOnce({ id: 3, nom: 'Noël', nb_sections: 3, remplace: true });
+    const f = await creer();
+    const bouton = [...(f.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes('Enregistrer comme canevas'),
+    )!;
+    bouton.click();
+    await f.whenStable();
+    f.detectChanges();
+    expect(api.enregistrerCanevas).toHaveBeenNthCalledWith(1, { nom: 'Noël', messe_id: 5 });
+    expect(api.enregistrerCanevas).toHaveBeenNthCalledWith(2, { nom: 'Noël', messe_id: 5, remplacer: true });
+    expect((f.nativeElement as HTMLElement).textContent).toContain('Canevas « Noël » remplacé (3 sections)');
   });
 });

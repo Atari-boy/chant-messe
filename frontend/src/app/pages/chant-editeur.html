@@ -28,6 +28,16 @@
             <input id="c-auteur" [value]="auteur()" (input)="changerAuteur(val($event))" />
           </div>
         </div>
+        <div class="liens-chant">
+          <div>
+            <label for="c-ecoute">Lien vers le chant (YouTube, Spotify…)</label>
+            <input id="c-ecoute" type="url" placeholder="https://…" [value]="urlEcoute()" (input)="changerUrlEcoute(val($event))" />
+          </div>
+          <div>
+            <label for="c-partition">Lien vers la partition (souvent un PDF)</label>
+            <input id="c-partition" type="url" placeholder="https://…" [value]="urlPartition()" (input)="changerUrlPartition(val($event))" />
+          </div>
+        </div>
         <label for="c-notes">Notes</label>
         <textarea id="c-notes" rows="2" [value]="notes()" (input)="changerNotes(val($event))"></textarea>
       </section>

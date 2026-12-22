@@ -18,7 +18,7 @@ before(async () => {
   process.env.NODE_ENV = 'test';
   ({ pool } = await import('../src/db'));
   await pool.query(
-    'DROP TABLE IF EXISTS messe_diapo, messe_feuille_bloc, messe_section, messe, chant_section_habituelle, chant_sequence, chant_partie, chant, section_modele CASCADE',
+    'DROP TABLE IF EXISTS canevas_section, canevas, messe_diapo, messe_feuille_bloc, messe_section, messe, chant_section_habituelle, chant_sequence, chant_partie, chant, section_modele CASCADE',
   );
   await pool.query(readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8'));
   app = await (await import('../src/app')).buildApp();
@@ -191,4 +191,112 @@ test('diaporama : image sans préambule', options, async () => {
   assert.deepEqual(gen.json().diapos[0], { type: 'image', texte: null });
   const pdf = await app.inject({ method: 'GET', url: `/api/messes/${messe.id}/diapos.pdf` });
   assert.equal(pdf.statusCode, 200);
+});
+
+test('changements du 22/12 : liens, chant du diaporama, Alléluia, nom du PDF, migration', options, async () => {
+  const partie = (texte: string) => ({ parties: [{ cle: 'refrain', type: 'refrain', texte }], sequence: ['refrain'] });
+  const court = (await app.inject({ method: 'POST', url: '/api/chants', payload: { titre: 'Credo court', ...partie('Je crois (court)'), url_ecoute: ' https://youtu.be/abc ', url_partition: '' } })).json();
+  assert.equal(court.url_ecoute, 'https://youtu.be/abc');
+  assert.equal(court.url_partition, null);
+  const long = (await app.inject({ method: 'POST', url: '/api/chants', payload: { titre: 'Credo long', ...partie('Je crois (long)'), url_partition: 'https://exemple.org/p.pdf' } })).json();
+  const mauvais = await app.inject({ method: 'POST', url: '/api/chants', payload: { titre: 'X', ...partie('x'), url_ecoute: 'javascript:alert(1)' } });
+  assert.equal(mauvais.statusCode, 400);
+
+  const messe = (await app.inject({ method: 'POST', url: '/api/messes', payload: { titre: 'Sainte Famille', date_messe: '2027-03-01' } })).json();
+  const sec = (nom: string) => messe.sections.find((s: { nom: string }) => s.nom === nom);
+  assert.equal(sec('Alléluia').afficher_diapos, false);
+  assert.equal(sec('Credo').afficher_diapos, true);
+  const ajout = (await app.inject({ method: 'POST', url: `/api/messes/${messe.id}/sections`, payload: { nom: 'Alléluia', section_modele_id: 5 } })).json();
+  assert.equal(ajout.afficher_diapos, false);
+
+  // chant du diaporama impossible sans chant de feuille, puis possible
+  const credo = sec('Credo');
+  const sans = await app.inject({ method: 'PATCH', url: `/api/messes/${messe.id}/sections/${credo.id}`, payload: { chant_diapos_id: long.id } });
+  assert.equal(sans.statusCode, 400);
+  const ok = await app.inject({ method: 'PATCH', url: `/api/messes/${messe.id}/sections/${credo.id}`, payload: { chant_id: court.id, chant_diapos_id: long.id } });
+  assert.equal(ok.json().chant_diapos_titre, 'Credo long');
+  assert.equal(ok.json().chant_url_ecoute, 'https://youtu.be/abc');
+
+  const f = (await app.inject({ method: 'POST', url: `/api/messes/${messe.id}/feuille/brouillon` })).json();
+  assert.ok(f.avertissements);
+  const blocs = (await app.inject({ method: 'GET', url: `/api/messes/${messe.id}/feuille/brouillon` })).json().blocs;
+  assert.deepEqual(blocs.find((b: { etiquette: string }) => b.etiquette === 'Credo :'), { style: 'bloc', etiquette: 'Credo :', texte: 'Je crois (court)', separateur: 'double' });
+  await app.inject({ method: 'POST', url: `/api/messes/${messe.id}/diapos/brouillon` });
+  const diapos = (await app.inject({ method: 'GET', url: `/api/messes/${messe.id}/diapos/brouillon` })).json().diapos;
+  assert.ok(diapos.some((d: { texte: string }) => d.texte === 'Je crois (long)'));
+  assert.ok(!diapos.some((d: { texte: string }) => d.texte === 'Je crois (court)'));
+
+  // nom du PDF de la feuille
+  const pdf = await app.inject({ method: 'GET', url: `/api/messes/${messe.id}/feuille.pdf` });
+  assert.match(String(pdf.headers['content-disposition']), /filename="DC 20270301 Sainte Famille\.pdf"/);
+
+  // utilisation d'un chant « diaporama » signalée à la suppression
+  const util = await app.inject({ method: 'DELETE', url: `/api/chants/${long.id}` });
+  assert.equal(util.statusCode, 409);
+  assert.match(JSON.stringify(util.json().details), /Credo \(diaporama\)/);
+
+  // migration idempotente sur une base « ancienne »
+  await pool.query('ALTER TABLE section_modele DROP COLUMN etiquette_simple, DROP COLUMN afficher_diapos_defaut');
+  await pool.query('ALTER TABLE messe_section DROP COLUMN chant_diapos_id');
+  await pool.query('ALTER TABLE chant DROP COLUMN url_ecoute, DROP COLUMN url_partition');
+  // anciens brouillons de feuille (sans colonne « separateur »)
+  await pool.query('ALTER TABLE messe_feuille_bloc DROP COLUMN separateur');
+  const anc = (await pool.query("INSERT INTO messe (titre, date_messe) VALUES ('Ancienne', '2026-01-01') RETURNING id")).rows[0].id;
+  for (const [i, e] of [null, 'Kyrie : couplet 1 :', 'Kyrie : couplet 2 :', 'Kyrie : refrain :', 'Psaume :', 'Gloria : refrain :'].entries()) {
+    await pool.query("INSERT INTO messe_feuille_bloc (messe_id, position, style, etiquette, texte) VALUES ($1,$2,$3,$4,'x')", [anc, i + 1, e ? 'bloc' : 'titre', e]);
+  }
+  await pool.query('DROP TABLE canevas_section, canevas');
+  const migration = readFileSync(new URL('../db/migrations.sql', import.meta.url), 'utf8');
+  await pool.query(migration);
+  await pool.query(migration); // rejouable
+  const seps = await pool.query('SELECT separateur FROM messe_feuille_bloc WHERE messe_id = $1 ORDER BY position', [anc]);
+  assert.deepEqual(seps.rows.map((x) => x.separateur), ['double', 'simple', 'simple', 'double', 'double', 'double']);
+  const cv = await pool.query('SELECT c.nom, count(s.id)::int AS n FROM canevas c JOIN canevas_section s ON s.canevas_id = c.id WHERE c.par_defaut GROUP BY c.nom');
+  assert.deepEqual(cv.rows, [{ nom: 'Messe ordinaire', n: 14 }]);
+  const r = await pool.query("SELECT nom FROM section_modele WHERE etiquette_simple ORDER BY ordre");
+  assert.deepEqual(r.rows.map((x) => x.nom), ['Psaume', 'Alléluia', 'Credo', 'Prières universelles', 'Anamnèse', 'Notre Père']);
+  const a = await pool.query("SELECT afficher_diapos_defaut FROM section_modele WHERE nom = 'Alléluia'");
+  assert.equal(a.rows[0].afficher_diapos_defaut, false);
+});
+
+test('canevas : enregistrer une messe, créer depuis un canevas, renommer, supprimer', options, async () => {
+  const defaut = (await app.inject({ method: 'GET', url: '/api/canevas' })).json();
+  assert.equal(defaut[0].nom, 'Messe ordinaire');
+  assert.equal(defaut[0].nb_sections, 14);
+  assert.equal(defaut[0].par_defaut, true);
+
+  // messe de Noël : on retire le Gloria du canevas ordinaire, on ajoute une section libre
+  const noel = (await app.inject({ method: 'POST', url: '/api/messes', payload: { titre: 'Noël', date_messe: '2026-12-25' } })).json();
+  const gloria = noel.sections.find((s: { nom: string }) => s.nom === 'Gloria');
+  await app.inject({ method: 'DELETE', url: `/api/messes/${noel.id}/sections/${gloria.id}` });
+  await app.inject({ method: 'POST', url: `/api/messes/${noel.id}/sections`, payload: { nom: 'Veillée', position: 1 } });
+  const pas1 = noel.sections.find((s: { nom: string }) => s.nom === 'Alléluia');
+  await app.inject({ method: 'PATCH', url: `/api/messes/${noel.id}/sections/${pas1.id}`, payload: { afficher_diapos: true } });
+
+  const c = await app.inject({ method: 'POST', url: '/api/canevas', payload: { nom: 'Noël', messe_id: noel.id } });
+  assert.equal(c.statusCode, 201);
+  assert.equal(c.json().nb_sections, 14);
+  const doublon = await app.inject({ method: 'POST', url: '/api/canevas', payload: { nom: 'noël', messe_id: noel.id } });
+  assert.equal(doublon.statusCode, 409);
+  const remplace = await app.inject({ method: 'POST', url: '/api/canevas', payload: { nom: 'Noël', messe_id: noel.id, remplacer: true } });
+  assert.equal(remplace.statusCode, 200);
+
+  const m = (await app.inject({ method: 'POST', url: '/api/messes', payload: { titre: 'Messe de minuit', date_messe: '2026-12-24', canevas_id: c.json().id } })).json();
+  assert.equal(m.sections.length, 14);
+  assert.equal(m.sections[0].nom, 'Veillée');
+  assert.equal(m.sections[0].section_modele_id, null);
+  assert.ok(!m.sections.some((s: { nom: string }) => s.nom === 'Gloria'));
+  assert.equal(m.sections.find((s: { nom: string }) => s.nom === 'Alléluia').afficher_diapos, true); // état copié du canevas
+  assert.ok(m.sections.every((s: { chant_id: number | null }) => s.chant_id === null)); // jamais les chants
+  const defautMesse = (await app.inject({ method: 'POST', url: '/api/messes', payload: { titre: 'Ordinaire', date_messe: '2027-01-03' } })).json();
+  assert.equal(defautMesse.sections.length, 14);
+  assert.equal(defautMesse.sections[0].nom, 'Ouverture');
+
+  assert.equal((await app.inject({ method: 'POST', url: '/api/messes', payload: { titre: 'X', date_messe: '2027-01-03', canevas_id: 99999 } })).statusCode, 404);
+  const ren = await app.inject({ method: 'PATCH', url: `/api/canevas/${c.json().id}`, payload: { nom: 'Noël complet' } });
+  assert.equal(ren.json().nom, 'Noël complet');
+  assert.equal((await app.inject({ method: 'PATCH', url: `/api/canevas/${c.json().id}`, payload: { nom: 'Messe ordinaire' } })).statusCode, 409);
+  assert.equal((await app.inject({ method: 'DELETE', url: `/api/canevas/${defaut[0].id}` })).statusCode, 409); // défaut protégé
+  assert.equal((await app.inject({ method: 'DELETE', url: `/api/canevas/${c.json().id}` })).statusCode, 204);
+  assert.equal((await app.inject({ method: 'DELETE', url: `/api/canevas/${c.json().id}` })).statusCode, 404);
 });

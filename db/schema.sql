@@ -8,25 +8,55 @@
 CREATE TABLE section_modele (
     id      SMALLINT PRIMARY KEY,
     ordre   SMALLINT NOT NULL UNIQUE,
-    nom     TEXT     NOT NULL UNIQUE
+    nom     TEXT     NOT NULL UNIQUE,
+    -- TRUE : sur la feuille de chant, l'étiquette est le nom de la section seul (« Psaume : »),
+    -- sans « refrain » ni « couplet n » ; le texte du chant est alors imprimé dans un seul bloc
+    etiquette_simple       BOOLEAN NOT NULL DEFAULT FALSE,
+    -- valeur initiale de « Afficher sur les diapositives » quand la section est ajoutée à une messe
+    afficher_diapos_defaut BOOLEAN NOT NULL DEFAULT TRUE
 );
 
-INSERT INTO section_modele (id, ordre, nom) VALUES
-    (1,  1,  'Ouverture'),
-    (2,  2,  'Kyrie'),
-    (3,  3,  'Gloria'),
-    (4,  4,  'Psaume'),
-    (5,  5,  'Alléluia'),
-    (6,  6,  'Credo'),
-    (7,  7,  'Prières universelles'),
-    (8,  8,  'Offertoire'),
-    (9,  9,  'Sanctus'),
-    (10, 10, 'Anamnèse'),
-    (11, 11, 'Notre Père'),
-    (12, 12, 'Agneau de Dieu'),
-    (13, 13, 'Communion'),
-    (14, 14, 'Envoi');
+INSERT INTO section_modele (id, ordre, nom, etiquette_simple, afficher_diapos_defaut) VALUES
+    (1,  1,  'Ouverture',            FALSE, TRUE),
+    (2,  2,  'Kyrie',                FALSE, TRUE),
+    (3,  3,  'Gloria',               FALSE, TRUE),
+    (4,  4,  'Psaume',               TRUE,  TRUE),
+    (5,  5,  'Alléluia',             TRUE,  FALSE),
+    (6,  6,  'Credo',                TRUE,  TRUE),
+    (7,  7,  'Prières universelles', TRUE,  TRUE),
+    (8,  8,  'Offertoire',           FALSE, TRUE),
+    (9,  9,  'Sanctus',              FALSE, TRUE),
+    (10, 10, 'Anamnèse',             TRUE,  TRUE),
+    (11, 11, 'Notre Père',           TRUE,  TRUE),
+    (12, 12, 'Agneau de Dieu',       FALSE, TRUE),
+    (13, 13, 'Communion',            FALSE, TRUE),
+    (14, 14, 'Envoi',                FALSE, TRUE);
 -- Le Préambule n'est pas une section : texte + image attachés à chaque messe.
+
+-- ---------------------------------------------------------------
+-- Canevas : modèles de messe (liste de sections). « Messe ordinaire » = les 14 sections de base.
+-- Une nouvelle messe copie les sections d'un canevas ; on peut aussi enregistrer une messe comme canevas.
+CREATE TABLE canevas (
+    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    nom        TEXT NOT NULL UNIQUE,
+    par_defaut BOOLEAN NOT NULL DEFAULT FALSE      -- canevas utilisé si on n'en choisit pas ; non supprimable
+);
+CREATE UNIQUE INDEX canevas_defaut_uq ON canevas (par_defaut) WHERE par_defaut;
+
+CREATE TABLE canevas_section (
+    id                BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    canevas_id        BIGINT   NOT NULL REFERENCES canevas(id) ON DELETE CASCADE,
+    position          SMALLINT NOT NULL,
+    nom               TEXT     NOT NULL,
+    section_modele_id SMALLINT REFERENCES section_modele(id),   -- NULL = section libre
+    afficher_diapos   BOOLEAN  NOT NULL DEFAULT TRUE,
+    CONSTRAINT canevas_section_position_uq UNIQUE (canevas_id, position) DEFERRABLE INITIALLY DEFERRED
+);
+
+INSERT INTO canevas (nom, par_defaut) VALUES ('Messe ordinaire', TRUE);
+INSERT INTO canevas_section (canevas_id, position, nom, section_modele_id, afficher_diapos)
+  SELECT (SELECT id FROM canevas WHERE par_defaut), ordre, nom, id, afficher_diapos_defaut
+    FROM section_modele ORDER BY ordre;
 
 -- ---------------------------------------------------------------
 -- Bibliothèque de chants (ajout / modification / suppression)
@@ -35,7 +65,9 @@ CREATE TABLE chant (
     id      BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     titre   TEXT NOT NULL,          -- sert à la recherche, jamais imprimé
     auteur  TEXT,                   -- idem
-    notes   TEXT
+    notes   TEXT,
+    url_ecoute    TEXT,             -- lien vers le chant (YouTube, Spotify…)
+    url_partition TEXT              -- lien vers la partition (souvent un PDF)
 );
 CREATE INDEX chant_titre_idx ON chant (lower(titre));
 
@@ -90,6 +122,8 @@ CREATE TABLE messe_section (
     nom                 TEXT NOT NULL,                      -- copié du modèle, ou libre
     section_modele_id   SMALLINT REFERENCES section_modele(id),  -- NULL = section ajoutée
     chant_id            BIGINT REFERENCES chant(id) ON DELETE SET NULL,
+    chant_diapos_id     BIGINT REFERENCES chant(id) ON DELETE SET NULL,  -- version différente pour le diaporama
+                                                                         -- (ex. Credo complet) ; NULL = même chant
     texte_libre         TEXT,                               -- Psaume, Prières univ., Credo abrégé...
     texte_diapos        TEXT,                               -- version complète pour les diapos (ex. Credo entier) ;
                                                             -- NULL = on utilise texte_libre
@@ -113,6 +147,8 @@ CREATE TABLE messe_feuille_bloc (
     style       TEXT NOT NULL DEFAULT 'bloc' CHECK (style IN ('titre', 'bloc')),
     etiquette   TEXT,                 -- ex. « Ouverture : couplet 1 : » ; NULL pour titre/préambule
     texte       TEXT NOT NULL,        -- peut être vide (refrain répété : étiquette seule)
+    separateur  TEXT NOT NULL DEFAULT 'double' CHECK (separateur IN ('simple', 'double')),
+                                      -- filet sous le bloc : simple dans un même chant, double entre deux chants
     CONSTRAINT messe_feuille_bloc_position_uq UNIQUE (messe_id, position) DEFERRABLE INITIALLY DEFERRED
 );
 

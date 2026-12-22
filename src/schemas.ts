@@ -25,11 +25,21 @@ const PartieInput = z.object({
   texte: texte.pipe(z.string().min(1, 'Texte vide')),
 });
 
+/** Lien http(s) facultatif ; une chaîne vide équivaut à « pas de lien ». */
+const lien = z
+  .string()
+  .trim()
+  .nullish()
+  .transform((v) => v || null)
+  .refine((v) => v === null || /^https?:\/\/\S+$/i.test(v), 'Le lien doit commencer par http:// ou https://');
+
 export const ChantInput = z
   .object({
     titre: z.string().trim().min(1),
     auteur: z.string().trim().nullish(),
     notes: z.string().trim().nullish(),
+    url_ecoute: lien,
+    url_partition: lien,
     parties: z.array(PartieInput).min(1),
     sequence: z.array(z.string()).min(1),
     sections_habituelles: z.array(z.number().int().positive()).default([]),
@@ -54,7 +64,11 @@ export const ChantInput = z
       }
     }
   });
-export type ChantInputT = z.infer<typeof ChantInput>;
+type ChantValide = z.infer<typeof ChantInput>;
+export type ChantInputT = Omit<ChantValide, 'url_ecoute' | 'url_partition'> & {
+  url_ecoute?: string | null;
+  url_partition?: string | null;
+};
 
 // ---------- Messes ----------
 export const MesseInput = z.object({
@@ -64,21 +78,32 @@ export const MesseInput = z.object({
 });
 export const MesseCreation = MesseInput.extend({
   avec_sections_modele: z.boolean().default(true),
+  canevas_id: z.number().int().positive().nullish(), // absent : canevas par défaut (« Messe ordinaire »)
 });
+
+// ---------- Canevas ----------
+export const CanevasCreation = z.object({
+  nom: z.string().trim().min(1, 'Le nom du canevas est obligatoire').max(80),
+  messe_id: z.number().int().positive(),
+  remplacer: z.boolean().default(false),
+});
+export const CanevasRenommage = z.object({ nom: z.string().trim().min(1).max(80) });
 
 export const SectionCreation = z.object({
   nom: z.string().trim().min(1),
   section_modele_id: z.number().int().positive().nullish(),
   chant_id: z.number().int().positive().nullish(),
+  chant_diapos_id: z.number().int().positive().nullish(),
   texte_libre: texte.nullish(),
   texte_diapos: texte.nullish(),
-  afficher_diapos: z.boolean().default(true),
+  afficher_diapos: z.boolean().optional(), // absent : valeur par défaut du modèle de section
   position: z.number().int().positive().optional(),
 });
 export const SectionModif = z
   .object({
     nom: z.string().trim().min(1),
     chant_id: z.number().int().positive().nullable(),
+    chant_diapos_id: z.number().int().positive().nullable(),
     texte_libre: texte.nullable(),
     texte_diapos: texte.nullable(),
     afficher_diapos: z.boolean(),
@@ -91,6 +116,7 @@ export const BlocInput = z.object({
   style: z.enum(['titre', 'bloc']).default('bloc'),
   etiquette: z.string().trim().nullish(),
   texte: z.string().transform((t) => t.replace(/\r\n?/g, '\n').trim()),
+  separateur: z.enum(['simple', 'double']).default('double'),
 });
 export const BrouillonInput = z.object({ blocs: z.array(BlocInput).min(1) });
 export const GenerationOptions = z
