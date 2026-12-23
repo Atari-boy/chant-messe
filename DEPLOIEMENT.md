@@ -27,6 +27,23 @@ Depuis votre ordinateur, avec le projet installé (`npm install`) :
 DATABASE_URL="<chaîne Neon>" npm run import:feuille -- "Sainte Famille 27_12_2026.pdf"
 ```
 
+## Dépannage
+
+**Render affiche « No open ports detected » et rien d'autre.** Le serveur n'a pas fini de démarrer. Au démarrage, l'application
+met à jour la base ; si une autre connexion garde un verrou sur une table, cette mise à jour attend. Depuis cette version, elle
+abandonne au bout de 30 secondes avec le message « Mise à jour de la base bloquée » dans les journaux Render. Pour trouver et
+fermer la connexion fautive, ouvrez l'éditeur SQL de Neon et exécutez :
+
+```sql
+SELECT pid, state, wait_event_type, now() - xact_start AS depuis, left(query, 80) AS requete
+  FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid();
+-- fermer une connexion « idle in transaction » ou bloquante :
+SELECT pg_terminate_backend(<pid>);
+```
+
+Puis relancez le déploiement (Manual Deploy → Deploy latest commit). Si vous voyez une autre erreur (mot de passe, base
+inaccessible), elle est maintenant affichée telle quelle dans les journaux.
+
 ## À savoir
 - **Mise en veille** : l'offre gratuite de Render endort le service après environ 15 minutes sans visite ; la première page met alors
   de l'ordre d'une minute à s'afficher. Neon peut aussi se réveiller lentement (le délai de connexion est prévu pour cela).
