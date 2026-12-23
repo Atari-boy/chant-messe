@@ -15,6 +15,7 @@ export const routes: Routes = [
   },
   { path: 'canevas', title: 'Canevas', loadComponent: () => import('./pages/canevas-liste').then((m) => m.CanevasListe) },
   { path: 'chants', title: 'Chants', loadComponent: () => import('./pages/chants-liste').then((m) => m.ChantsListe) },
+  { path: 'chants/import', title: 'Importer des chants', loadComponent: () => import('./pages/chants-import').then((m) => m.ChantsImport) },
   {
     path: 'chants/nouveau',
     title: 'Nouveau chant',

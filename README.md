@@ -41,6 +41,21 @@ npm run dev                 # API sur http://localhost:3000
 
 Prérequis : Node 20+. Pour l'import d'une ancienne feuille PDF : `pdftotext` (poppler-utils).
 
+## Importer des chants en lot (documents Word)
+
+Bibliothèque → **Importer des chants…** : choisissez des fichiers `.docx` ou tout un dossier
+(« chants … par catégorie »). L'analyse se fait dans le navigateur ; rien n'est enregistré avant « Importer ».
+
+- **Section habituelle** : déduite du nom du dossier (`7-offertoire`, `5b- Acclamation…` → Alléluia, `9b-Notre Père`…).
+  Dossiers sans équivalent (Annonces, Baptême, Rameaux…) : chant importé sans section habituelle.
+- **Titre** : nom du fichier sans le préfixe du dossier ; `_` redevient apostrophe/virgule quand c'est sûr, sinon `?`
+  et le chant est signalé « titre à vérifier » (les accents perdus dans le nom du fichier ne sont pas récupérables). Titre modifiable dans l'aperçu.
+- **Parties et ordre de chant** : étiquettes `Ouverture : couplet 1`, `refrain`, … dans l'ordre du document ;
+  une étiquette répétée sans texte ajoute le refrain à l'ordre. Sans étiquette : un seul bloc (« Couplet 1 »).
+- **Doublons** : un même titre trouvé dans plusieurs dossiers = un seul chant avec plusieurs sections habituelles ;
+  un titre déjà en bibliothèque est décoché d'office.
+- Ignorés : fichiers non `.docx`, fichiers « (ne pas utiliser…) ».
+
 ## Importer une feuille existante (pour amorcer la bibliothèque)
 
 ```bash

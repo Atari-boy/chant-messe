@@ -15,6 +15,7 @@ import { supprimerChantAvecConfirmation } from '../shared/suppression-chant';
         <label for="recherche">Rechercher (titre ou auteur)</label>
         <input id="recherche" type="search" placeholder="ex. Peuple fidèle" (input)="saisie($any($event.target).value)" />
       </div>
+      <a class="btn" routerLink="/chants/import" style="text-decoration:none;color:inherit;display:inline-flex;align-items:center">Importer des chants…</a>
       <a class="btn btn-primaire" routerLink="/chants/nouveau" style="text-decoration:none;display:inline-flex;align-items:center">Nouveau chant</a>
     </div>
 
