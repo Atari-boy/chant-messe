@@ -3,7 +3,7 @@ import { RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
 import { SectionModele } from '../models';
 import { lignesDepuisDocx } from '../shared/docx';
-import { ChantImporte, analyserFichierChant, cleTitre, fusionnerDoublons, idsSections } from '../shared/import-chants';
+import { ChantImporte, analyserFichierChant, construireJournal, cleTitre, fusionnerDoublons, idsSections } from '../shared/import-chants';
 import { libelle } from '../shared/chant-collage';
 
 interface Ligne {
@@ -61,6 +61,7 @@ interface Ligne {
         </p>
         <button class="btn btn-petit" type="button" (click)="tout(true)">Tout cocher</button>
         <button class="btn btn-petit" type="button" (click)="tout(false)">Tout décocher</button>
+        <button class="btn" type="button" (click)="journal()">Télécharger le journal (.txt)</button>
         <button class="btn btn-primaire" type="button" (click)="importer()" [disabled]="enCours() || aImporter().length === 0">
           Importer {{ aImporter().length }} chant(s)
         </button>
@@ -215,6 +216,20 @@ export class ChantsImport implements OnInit {
 
   protected tout(v: boolean) {
     this.lignes.update((ls) => ls.map((l) => (l.etat === 'ok' ? l : { ...l, retenu: v && this.importable(l) })));
+  }
+
+  protected journal() {
+    const texte = construireJournal(
+      this.lignes().map((l) => ({ titre: l.titre, chant: l.chant, etat: l.etat, retenu: l.retenu, existe: this.existe(l) && l.etat !== 'ok', message: l.message })),
+      this.ignores(),
+      new Date(),
+    );
+    const url = URL.createObjectURL(new Blob([texte], { type: 'text/plain;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `journal-import-chants-${new Date().toISOString().slice(0, 10)}.txt`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   protected async importer() {

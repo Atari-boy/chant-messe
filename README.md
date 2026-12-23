@@ -55,6 +55,7 @@ Bibliothèque → **Importer des chants…** : choisissez des fichiers `.docx` o
 - **Doublons** : un même titre trouvé dans plusieurs dossiers = un seul chant avec plusieurs sections habituelles ;
   un titre déjà en bibliothèque est décoché d'office.
 - Ignorés : fichiers non `.docx`, fichiers « (ne pas utiliser…) ».
+- **Journal** : le bouton « Télécharger le journal (.txt) » liste les chants à vérifier (avertissements, source, état) et les fichiers ignorés.
 
 ## Importer une feuille existante (pour amorcer la bibliothèque)
 

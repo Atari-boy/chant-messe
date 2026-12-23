@@ -1,7 +1,7 @@
 import { zipSync, strToU8 } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { lignesDepuisDocx } from './docx';
-import { analyserFichierChant, cleTitre, fusionnerDoublons, nettoyerLignes, sectionDuDossier, titreDepuisNomFichier } from './import-chants';
+import { construireJournal, analyserFichierChant, cleTitre, fusionnerDoublons, nettoyerLignes, sectionDuDossier, titreDepuisNomFichier } from './import-chants';
 
 const docx = (paragraphes: string[]) => {
   const corps = paragraphes
@@ -94,5 +94,25 @@ describe('fusionnerDoublons', () => {
     const a = analyserFichierChant('x/1-ouverture/1-ouverture-Chant.docx', ['Un']);
     const b = analyserFichierChant('x/12-Envoi/12-Envoi-Chant.docx', ['Deux']);
     expect(fusionnerDoublons([a, b])[0]!.avertissements.length).toBe(1);
+  });
+});
+
+describe('construireJournal', () => {
+  it('liste les chants à vérifier et les fichiers ignorés', () => {
+    const c = analyserFichierChant('x/3-Gloria/3-Gloria-gloria de Taiz_.docx', ['Gloria !']);
+    const ok = analyserFichierChant('x/1-ouverture/1-ouverture-Bon chant.docx', ['Texte']);
+    const j = construireJournal(
+      [
+        { titre: 'gloria de Taizé', chant: c, etat: 'ok', retenu: false, existe: false, message: '' },
+        { titre: 'Bon chant', chant: ok, etat: 'ok', retenu: false, existe: false, message: '' },
+      ],
+      ['a.pdf — pas un document Word (.docx)'],
+      new Date('2026-12-23T12:00:00Z'),
+    );
+    expect(j).toContain('gloria de Taizé (titre détecté : « gloria de Taiz »)');
+    expect(j).toContain('Titre à vérifier');
+    expect(j).not.toContain('Bon chant [');
+    expect(j).toContain('- a.pdf');
+    expect(j).toContain('1 à vérifier');
   });
 });

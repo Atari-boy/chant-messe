@@ -147,3 +147,39 @@ export function idsSections(noms: string[], modeles: SectionModele[]): number[] 
   const ids = noms.map((n) => modeles.find((m) => m.nom === n)?.id).filter((i): i is number => i != null);
   return ids;
 }
+
+export interface LigneJournal {
+  titre: string;
+  chant: ChantImporte;
+  etat: 'a-faire' | 'ok' | 'erreur';
+  retenu: boolean;
+  existe: boolean;
+  message: string;
+}
+
+/** Journal texte de l'import : un bloc par chant à vérifier, puis les fichiers ignorés. */
+export function construireJournal(lignes: LigneJournal[], ignores: string[], quand: Date): string {
+  const statut = (l: LigneJournal) =>
+    l.etat === 'ok' ? 'importé' : l.etat === 'erreur' ? `ERREUR : ${l.message}` : l.existe ? 'non importé (déjà en bibliothèque)' : l.retenu ? 'prêt, pas encore importé' : 'non importé (décoché)';
+  const aVerifier = lignes.filter((l) => l.chant.avertissements.length || l.etat === 'erreur' || l.existe);
+  const out = [
+    `Journal d'import des chants — ${quand.toLocaleString('fr-BE')}`,
+    `${lignes.length} chant(s) détecté(s), ${lignes.filter((l) => l.etat === 'ok').length} importé(s), ${aVerifier.length} à vérifier, ${ignores.length} fichier(s) ignoré(s).`,
+    '',
+    '== Chants à vérifier ==',
+  ];
+  if (!aVerifier.length) out.push('(aucun)');
+  for (const l of aVerifier) {
+    const renomme = l.titre.trim() !== l.chant.titre ? ` (titre détecté : « ${l.chant.titre} »)` : '';
+    out.push(`${l.titre}${renomme} [${statut(l)}]`);
+    if (l.chant.sections.length) out.push(`  Sections : ${l.chant.sections.join(', ')}`);
+    if (l.existe && l.etat !== 'ok') out.push('  Un chant de même titre existe déjà dans la bibliothèque.');
+    for (const a of l.chant.avertissements) out.push(`  - ${a}`);
+    out.push(`  Source : ${l.chant.sources.join(' ; ')}`);
+    out.push('');
+  }
+  out.push('== Fichiers ignorés ==');
+  if (!ignores.length) out.push('(aucun)');
+  for (const i of ignores) out.push(`- ${i}`);
+  return out.join('\n') + '\n';
+}
