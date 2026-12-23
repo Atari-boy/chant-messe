@@ -22,10 +22,5 @@ export function nomPdfDiapos(titre: string, dateIso: string): string {
     .trim();
 }
 
-/** Nom du PDF de la feuille de chant : « DC 20270301 Sainte Famille » (DC + date AAAAMMJJ + titre). */
-export function nomPdfFeuille(titre: string, dateIso: string): string {
-  return `DC ${dateIso.slice(0, 10).replace(/-/g, '')} ${titre}`
-    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
+/** La feuille de chant porte le même nom que le diaporama. */
+export const nomPdfFeuille = nomPdfDiapos;

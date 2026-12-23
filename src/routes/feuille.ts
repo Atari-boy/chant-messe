@@ -7,14 +7,7 @@ import { formaterDate } from '../domain/feuille';
 import { genererBrouillonFeuille, lireBrouillonFeuille, remplacerBrouillonFeuille } from '../services/brouillon';
 import { genererFeuillePdf } from '../pdf/feuille';
 
-/** « DC 20270301 Sainte Famille » : DC + date AAAAMMJJ + titre de la messe. */
-export const nomFichier = (titre: string, date: string) =>
-  `DC ${date.slice(0, 10).replace(/-/g, '')} ${titre}`
-    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-
-/** « Sainte Famille 2027-03-01 » : titre de la messe + date AAAA-MM-JJ. */
+/** « Sainte Famille 2027-03-01 » : titre de la messe + date AAAA-MM-JJ (feuille de chant et diaporama). */
 export const nomFichierDiapos = (titre: string, date: string) =>
   `${titre} ${date.slice(0, 10)}`
     .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '')
@@ -60,7 +53,7 @@ export async function feuilleRoutes(app: FastifyInstance) {
     const pdf = await genererFeuillePdf(`${m.titre} ${formaterDate(m.date_messe)}`, blocs);
     return reply
       .header('Content-Type', 'application/pdf')
-      .header('Content-Disposition', enteteFichier(nomFichier(m.titre, m.date_messe)))
+      .header('Content-Disposition', enteteFichier(nomFichierDiapos(m.titre, m.date_messe)))
       .send(pdf);
   });
 }

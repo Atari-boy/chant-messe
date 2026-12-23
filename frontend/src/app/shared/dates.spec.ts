@@ -19,11 +19,11 @@ describe('dates', () => {
 
 import { nomPdfDiapos, nomPdfFeuille } from './dates';
 describe('nomPdfFeuille', () => {
-  it('DC + date AAAAMMJJ + titre', () => {
-    expect(nomPdfFeuille('Sainte Famille', '2027-03-01')).toBe('DC 20270301 Sainte Famille');
+  it('titre + date AAAA-MM-JJ, comme le diaporama', () => {
+    expect(nomPdfFeuille('Sainte Famille', '2027-03-01')).toBe('Sainte Famille 2027-03-01');
   });
   it('retire les caractères interdits dans un nom de fichier', () => {
-    expect(nomPdfFeuille('Noël : messe/nuit', '2026-12-24')).toBe('DC 20261224 Noël messenuit');
+    expect(nomPdfFeuille('Noël : messe/nuit', '2026-12-24')).toBe('Noël messenuit 2026-12-24');
   });
 });
 

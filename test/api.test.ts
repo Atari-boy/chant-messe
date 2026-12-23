@@ -228,7 +228,7 @@ test('changements du 22/12 : liens, chant du diaporama, Alléluia, nom du PDF, m
 
   // nom du PDF de la feuille
   const pdf = await app.inject({ method: 'GET', url: `/api/messes/${messe.id}/feuille.pdf` });
-  assert.match(String(pdf.headers['content-disposition']), /filename="DC 20270301 Sainte Famille\.pdf"/);
+  assert.match(String(pdf.headers['content-disposition']), /filename="Sainte Famille 2027-03-01\.pdf"/);
 
   // utilisation d'un chant « diaporama » signalée à la suppression
   const util = await app.inject({ method: 'DELETE', url: `/api/chants/${long.id}` });

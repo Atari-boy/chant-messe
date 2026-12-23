@@ -15,6 +15,15 @@ import { supprimerChantAvecConfirmation } from '../shared/suppression-chant';
         <label for="recherche">Rechercher (titre ou auteur)</label>
         <input id="recherche" type="search" placeholder="ex. Peuple fidèle" (input)="saisie($any($event.target).value)" />
       </div>
+      <div class="recherche">
+        <label for="filtre-section">Section</label>
+        <select id="filtre-section" (change)="filtrerSection($any($event.target).value)">
+          <option value="">Toutes</option>
+          @for (m of modeles(); track m.id) {
+            <option [value]="m.id">{{ m.nom }}</option>
+          }
+        </select>
+      </div>
       <a class="btn" routerLink="/chants/import" style="text-decoration:none;color:inherit;display:inline-flex;align-items:center">Importer des chants…</a>
       <a class="btn btn-primaire" routerLink="/chants/nouveau" style="text-decoration:none;display:inline-flex;align-items:center">Nouveau chant</a>
     </div>
@@ -27,10 +36,10 @@ import { supprimerChantAvecConfirmation } from '../shared/suppression-chant';
       <p class="vide-liste">Chargement…</p>
     } @else if (chants().length === 0) {
       <p class="vide-liste carte">
-        {{ requete() ? 'Aucun chant ne correspond à la recherche.' : 'La bibliothèque est vide. Ajoutez votre premier chant.' }}
+        {{ requete() || section() ? 'Aucun chant ne correspond à la recherche.' : 'La bibliothèque est vide. Ajoutez votre premier chant.' }}
       </p>
     } @else {
-      <p class="compteur" role="status">{{ chants().length }} chant(s){{ requete() ? ' trouvé(s)' : '' }}</p>
+      <p class="compteur" role="status">{{ chants().length }} chant(s){{ requete() || section() ? ' trouvé(s)' : '' }}</p>
       <ul class="liste-messes">
         @for (c of chants(); track c.id) {
           <li class="carte ligne-chant">
@@ -71,6 +80,7 @@ export class ChantsListe implements OnInit, OnDestroy {
   protected readonly chants = signal<ChantResume[]>([]);
   protected readonly modeles = signal<SectionModele[]>([]);
   protected readonly requete = signal('');
+  protected readonly section = signal(0);
   protected readonly chargement = signal(true);
   protected readonly erreur = signal('');
   private readonly nomParId = computed(() => new Map(this.modeles().map((m) => [m.id, m.nom])));
@@ -100,10 +110,15 @@ export class ChantsListe implements OnInit, OnDestroy {
     this.minuteur = setTimeout(() => this.charger(), 250);
   }
 
+  protected filtrerSection(valeur: string) {
+    this.section.set(Number(valeur) || 0);
+    this.charger();
+  }
+
   private async charger() {
     const n = ++this.numero;
     try {
-      const r = await this.api.chercherChants({ q: this.requete(), limite: 500 });
+      const r = await this.api.chercherChants({ q: this.requete(), section: this.section() || undefined, limite: 1000 });
       if (n !== this.numero) return;
       this.chants.set(r);
       this.erreur.set('');

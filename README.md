@@ -69,7 +69,7 @@ Il lit des étiquettes du type `Ouverture : couplet 1 :` / `Ouverture : refrain 
 Les lignes coupées par la mise en page (sans ponctuation, suivies d'une minuscule) sont recollées.
 
 ## Réglages de la feuille et des messes (changements du 22/12/2026)
-- Séparateur **double** entre les sections de la feuille de chant ; PDF nommé `DC AAAAMMJJ Titre` (ex. `DC 20270301 Sainte Famille.pdf`).
+- Séparateur **double** entre les sections de la feuille de chant ; PDF de la feuille et du diaporama nommés `Titre AAAA-MM-JJ` (ex. `Sainte Famille 2027-03-01.pdf`).
 - Sections à **étiquette simple** (`section_modele.etiquette_simple`) : Psaume, Alléluia, Credo, Prières universelles, Anamnèse, Notre Père.
   Sur la feuille : un seul bloc « Psaume : » (texte des parties dans l'ordre de chant, sans « refrain » ni « couplet n »).
 - Alléluia : « Afficher sur les diapositives » **décoché** à l'ajout (`section_modele.afficher_diapos_defaut`).
