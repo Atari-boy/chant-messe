@@ -12,6 +12,7 @@ describe('BrouillonEditeur', () => {
     enregistrerBrouillonDiapos: vi.fn(),
     telechargerPdf: vi.fn(),
     lireMesse: vi.fn(),
+    envoyerPdf: vi.fn(),
   };
 
   async function creer(type: 'feuille' | 'diapos') {
@@ -117,5 +118,23 @@ describe('BrouillonEditeur', () => {
       { type: 'vide', texte: null },
       { type: 'texte', texte: 'Seigneur' },
     ]);
+  });
+
+  it('diapos : insère un PDF envoyé après une diapositive et l\'enregistre', async () => {
+    api.envoyerPdf.mockResolvedValue({ id: 42, nom: 'Affiche.pdf', nb_pages: 2 });
+    const f = await creer('diapos');
+    const champ = racine(f).querySelector<HTMLInputElement>('input[type=file]')!; // sous la diapositive 1
+    const fichier = new File(['%PDF-1.4'], 'Affiche.pdf', { type: 'application/pdf' });
+    Object.defineProperty(champ, 'files', { value: [fichier], configurable: true });
+    champ.dispatchEvent(new Event('change'));
+    await f.whenStable();
+    f.detectChanges();
+    expect(api.envoyerPdf).toHaveBeenCalledWith(7, fichier);
+    expect(racine(f).textContent).toContain('Affiche.pdf — 2 pages');
+    expect(racine(f).querySelectorAll('li.element').length).toBe(4);
+    bouton(f, 'Enregistrer').click();
+    await f.whenStable();
+    expect(api.enregistrerBrouillonDiapos.mock.calls[0]![1].map((d: { type: string }) => d.type)).toEqual(['image', 'pdf', 'vide', 'texte']);
+    expect(api.enregistrerBrouillonDiapos.mock.calls[0]![1][1]).toEqual({ type: 'pdf', texte: null, pdf_id: 42 });
   });
 });

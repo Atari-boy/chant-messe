@@ -152,13 +152,26 @@ CREATE TABLE messe_feuille_bloc (
     CONSTRAINT messe_feuille_bloc_position_uq UNIQUE (messe_id, position) DEFERRABLE INITIALLY DEFERRED
 );
 
+-- PDF envoyés pour être insérés dans le diaporama (affiches, partitions, documents…)
+CREATE TABLE messe_pdf (
+    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    messe_id   BIGINT  NOT NULL REFERENCES messe(id) ON DELETE CASCADE,
+    nom        TEXT    NOT NULL,
+    nb_pages   INTEGER NOT NULL,
+    data       BYTEA   NOT NULL,
+    cree_le    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Brouillon du diaporama : une suite de diapositives
 CREATE TABLE messe_diapo (
     id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     messe_id    BIGINT   NOT NULL REFERENCES messe(id) ON DELETE CASCADE,
     position    SMALLINT NOT NULL,
-    type        TEXT     NOT NULL CHECK (type IN ('image', 'vide', 'texte')),
-    texte       TEXT,                 -- 'image' : préambule sous l'image ; 'vide' : NULL
+    type        TEXT     NOT NULL,
+    texte       TEXT,                 -- 'image' : préambule sous l'image ; 'vide' et 'pdf' : NULL
+    pdf_id      BIGINT REFERENCES messe_pdf(id) ON DELETE CASCADE,     -- type 'pdf' : toutes les pages de ce PDF
     CONSTRAINT messe_diapo_position_uq UNIQUE (messe_id, position) DEFERRABLE INITIALLY DEFERRED,
-    CHECK (type IN ('vide', 'image') OR texte IS NOT NULL)   -- l'image peut n'avoir aucun texte
+    CONSTRAINT messe_diapo_type_ck CHECK (type IN ('image', 'vide', 'texte', 'pdf')),
+    CONSTRAINT messe_diapo_texte_ck CHECK (type IN ('vide', 'image', 'pdf') OR texte IS NOT NULL),
+    CONSTRAINT messe_diapo_pdf_ck CHECK ((type = 'pdf') = (pdf_id IS NOT NULL))
 );

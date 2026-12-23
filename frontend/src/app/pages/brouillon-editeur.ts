@@ -1,7 +1,7 @@
 import { Component, HostListener, OnInit, computed, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
-import { nomPdfFeuille } from '../shared/dates';
+import { nomPdfDiapos, nomPdfFeuille } from '../shared/dates';
 import { BlocFeuille, DiapoBrouillon, TypeDocument } from '../models';
 
 /** Élément éditable : un bloc de feuille ou une diapositive (même écran pour les deux documents). */
@@ -11,7 +11,10 @@ interface Element {
   etiquette: string;
   texte: string;
   separateur: 'simple' | 'double';
-  type: 'image' | 'vide' | 'texte';
+  type: 'image' | 'vide' | 'texte' | 'pdf';
+  pdfId?: number;
+  pdfNom?: string;
+  pdfPages?: number;
 }
 
 @Component({
@@ -56,7 +59,7 @@ export class BrouillonEditeur implements OnInit {
   async ngOnInit() {
     try {
       this.api.lireMesse(this.id).then(
-        (m) => this.nomFichier.set(this.estFeuille ? nomPdfFeuille(m.titre, m.date_messe) : `Diapos ${m.titre} ${m.date_messe}`),
+        (m) => this.nomFichier.set(this.estFeuille ? nomPdfFeuille(m.titre, m.date_messe) : nomPdfDiapos(m.titre, m.date_messe)),
         () => undefined, // le nom par défaut suffit
       );
       if (this.estFeuille) {
@@ -77,7 +80,17 @@ export class BrouillonEditeur implements OnInit {
     return { cle: this.prochaineCle++, style: b.style, etiquette: b.etiquette ?? '', texte: b.texte, separateur: b.separateur ?? 'double', type: 'texte' };
   }
   private depuisDiapo(d: DiapoBrouillon): Element {
-    return { cle: this.prochaineCle++, style: 'bloc', etiquette: '', texte: d.texte ?? '', separateur: 'double', type: d.type };
+    return {
+      cle: this.prochaineCle++,
+      style: 'bloc',
+      etiquette: '',
+      texte: d.texte ?? '',
+      separateur: 'double',
+      type: d.type,
+      pdfId: d.pdf_id ?? undefined,
+      pdfNom: d.pdf_nom ?? undefined,
+      pdfPages: d.pdf_nb_pages ?? undefined,
+    };
   }
   private charger(els: Element[]) {
     this.elements.set(els);
@@ -115,7 +128,44 @@ export class BrouillonEditeur implements OnInit {
   }
 
   protected typeDiapo(e: Element) {
-    return e.type === 'image' ? 'Image + préambule' : e.type === 'vide' ? 'Diapositive vide' : 'Texte';
+    return e.type === 'image' ? 'Image + préambule' : e.type === 'vide' ? 'Diapositive vide' : e.type === 'pdf' ? 'PDF inséré' : 'Texte';
+  }
+
+  /** Envoie un PDF et l'insère comme diapositive(s) juste après la position i. */
+  protected async ajouterPdf(i: number, evenement: Event) {
+    const champ = evenement.target as HTMLInputElement;
+    const fichier = champ.files?.[0];
+    champ.value = ''; // permet de rechoisir le même fichier
+    if (!fichier) return;
+    if (fichier.size > 15 * 1024 * 1024) {
+      this.erreur.set('Ce PDF dépasse 15 Mo : réduisez-le avant de l\'insérer.');
+      return;
+    }
+    this.erreur.set('');
+    this.occupe.set(true);
+    try {
+      const pdf = await this.api.envoyerPdf(this.id, fichier);
+      const neuf: Element = {
+        cle: this.prochaineCle++, style: 'bloc', etiquette: '', texte: '', separateur: 'double',
+        type: 'pdf', pdfId: pdf.id, pdfNom: pdf.nom, pdfPages: pdf.nb_pages,
+      };
+      this.maj((els) => [...els.slice(0, i + 1), neuf, ...els.slice(i + 1)]);
+    } catch (e) {
+      this.erreur.set((e as Error).message);
+    } finally {
+      this.occupe.set(false);
+    }
+  }
+
+  protected async apercuPdf(e: Element) {
+    if (!e.pdfId) return;
+    try {
+      const url = URL.createObjectURL(await this.api.lirePdfInsere(this.id, e.pdfId));
+      window.open(url, '_blank');
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      this.erreur.set((err as Error).message);
+    }
   }
 
   protected async enregistrer(): Promise<boolean> {
@@ -134,7 +184,8 @@ export class BrouillonEditeur implements OnInit {
       } else {
         const diapos: DiapoBrouillon[] = this.elements().map((e) => ({
           type: e.type,
-          texte: e.type === 'vide' ? null : e.texte.trim() || null,
+          texte: e.type === 'vide' || e.type === 'pdf' ? null : e.texte.trim() || null,
+          ...(e.type === 'pdf' ? { pdf_id: e.pdfId } : {}),
         }));
         this.charger((await this.api.enregistrerBrouillonDiapos(this.id, diapos)).diapos.map((d) => this.depuisDiapo(d)));
       }

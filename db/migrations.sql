@@ -65,3 +65,27 @@ BEGIN
         FROM section_modele ORDER BY ordre;
   END IF;
 END $$;
+
+-- 23/12/2026 : PDF insérables dans le diaporama
+CREATE TABLE IF NOT EXISTS messe_pdf (
+    id         BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    messe_id   BIGINT  NOT NULL REFERENCES messe(id) ON DELETE CASCADE,
+    nom        TEXT    NOT NULL,
+    nb_pages   INTEGER NOT NULL,
+    data       BYTEA   NOT NULL,
+    cree_le    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+DO $$
+DECLARE c record;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_name = 'messe_diapo' AND column_name = 'pdf_id') THEN
+    FOR c IN SELECT conname FROM pg_constraint WHERE conrelid = 'messe_diapo'::regclass AND contype = 'c' LOOP
+      EXECUTE format('ALTER TABLE messe_diapo DROP CONSTRAINT %I', c.conname);
+    END LOOP;
+    ALTER TABLE messe_diapo ADD COLUMN pdf_id BIGINT REFERENCES messe_pdf(id) ON DELETE CASCADE;
+    ALTER TABLE messe_diapo ADD CONSTRAINT messe_diapo_type_ck CHECK (type IN ('image', 'vide', 'texte', 'pdf'));
+    ALTER TABLE messe_diapo ADD CONSTRAINT messe_diapo_texte_ck CHECK (type IN ('vide', 'image', 'pdf') OR texte IS NOT NULL);
+    ALTER TABLE messe_diapo ADD CONSTRAINT messe_diapo_pdf_ck CHECK ((type = 'pdf') = (pdf_id IS NOT NULL));
+  END IF;
+END $$;

@@ -1,5 +1,6 @@
 import PDFDocument from 'pdfkit';
 import type { Diapo } from '../domain/diapos';
+import { fusionnerDiaporama, type EtapeDiapo } from './fusion';
 
 /**
  * Diaporama : une page 4:3 (720 x 540 pt) par diapositive, fond bleu marine,
@@ -16,11 +17,34 @@ export interface OptionsDiaposPdf {
 const L = 720;
 const H = 540;
 
-export function genererDiaposPdf(
+/**
+ * Diaporama complet. `pdfs` : contenu des PDF désignés par les diapositives de type « pdf »
+ * (leurs pages sont insérées à cet endroit, redimensionnées en 4:3).
+ */
+export async function genererDiaposPdf(
   titreDocument: string,
   diapos: Diapo[],
   image: Buffer | null,
   opts: OptionsDiaposPdf = {},
+  pdfs: Map<number, Buffer> = new Map(),
+): Promise<Buffer> {
+  if (!diapos.some((d) => d.type === 'pdf')) return genererPagesGenerees(titreDocument, diapos, image, opts);
+  const etapes: EtapeDiapo[] = diapos.map((d) => {
+    if (d.type !== 'pdf') return { genere: true };
+    const pdf = d.pdf_id ? pdfs.get(d.pdf_id) : undefined;
+    if (!pdf) throw new Error(`PDF ${d.pdf_id} introuvable pour la diapositive`);
+    return { genere: false, pdf };
+  });
+  const generees = diapos.filter((d) => d.type !== 'pdf');
+  const buffer = generees.length ? await genererPagesGenerees(titreDocument, generees, image, opts) : null;
+  return fusionnerDiaporama(buffer, etapes, opts.fond ?? '#000066');
+}
+
+function genererPagesGenerees(
+  titreDocument: string,
+  diapos: Diapo[],
+  image: Buffer | null,
+  opts: OptionsDiaposPdf,
 ): Promise<Buffer> {
   const fond = opts.fond ?? '#000066';
   const tailleMax = opts.tailleMax ?? 36;

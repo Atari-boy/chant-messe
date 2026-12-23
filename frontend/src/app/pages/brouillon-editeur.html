@@ -67,7 +67,7 @@
             }
           } @else {
             <strong>{{ typeDiapo(e) }}</strong>
-            @if (e.type !== 'image') {
+            @if (e.type !== 'image' && e.type !== 'pdf') {
               <select [attr.aria-label]="'Type de la diapositive ' + (i + 1)" [value]="e.type" (change)="champ(e.cle, { type: $any($event.target).value })">
                 <option value="texte" [selected]="e.type === 'texte'">Texte</option>
                 <option value="vide" [selected]="e.type === 'vide'">Diapositive vide</option>
@@ -89,6 +89,11 @@
           ></textarea>
         } @else if (e.type === 'vide') {
           <div class="diapo-carte vide">(écran noir-bleu, sans texte)</div>
+        } @else if (e.type === 'pdf') {
+          <div class="diapo-carte vide pdf-insere">
+            <span>📄 {{ e.pdfNom }} — {{ e.pdfPages }} page{{ (e.pdfPages ?? 0) > 1 ? 's' : '' }}, chacune redimensionnée en 4:3</span>
+            <button class="btn btn-petit" type="button" (click)="apercuPdf(e)">Ouvrir le PDF</button>
+          </div>
         } @else {
           <div class="diapo-carte">
             <textarea
@@ -106,6 +111,8 @@
           } @else {
             <button class="btn btn-petit" type="button" (click)="inserer(i, 'texte')">+ Diapositive de texte</button>
             <button class="btn btn-petit" type="button" (click)="inserer(i, 'vide')">+ Diapositive vide</button>
+            <button class="btn btn-petit" type="button" [disabled]="occupe()" (click)="fichierPdf.click()" title="Insère toutes les pages d'un PDF (texte, images, partition…) ici">+ PDF…</button>
+            <input #fichierPdf type="file" accept="application/pdf,.pdf" hidden [attr.aria-label]="'Choisir un PDF à insérer après la diapositive ' + (i + 1)" (change)="ajouterPdf(i, $event)" />
           }
         </div>
       </li>

@@ -126,10 +126,14 @@ export const GenerationOptions = z
 // ---------- Brouillon du diaporama ----------
 export const DiapoInput = z
   .object({
-    type: z.enum(['image', 'vide', 'texte']),
+    type: z.enum(['image', 'vide', 'texte', 'pdf']),
     texte: z.string().transform((t) => t.replace(/\r\n?/g, '\n').trim()).nullish(),
+    pdf_id: z.number().int().positive().nullish(),
   })
   .superRefine((d, ctx) => {
+    if (d.type === 'pdf' && !d.pdf_id) {
+      ctx.addIssue({ code: 'custom', path: ['pdf_id'], message: 'Une diapositive PDF doit désigner un PDF envoyé' });
+    }
     if (d.type === 'texte' && !d.texte) {
       ctx.addIssue({ code: 'custom', path: ['texte'], message: 'Une diapositive de texte ne peut pas être vide' });
     }

@@ -135,6 +135,21 @@ export class ApiService {
     );
   }
 
+  // ---------- PDF insérés dans le diaporama ----------
+  envoyerPdf(messeId: number, fichier: File) {
+    return this.appel(
+      firstValueFrom(
+        this.http.post<{ id: number; nom: string; nb_pages: number }>(`/api/messes/${messeId}/pdfs`, fichier, {
+          headers: { 'Content-Type': 'application/pdf' },
+          params: { nom: fichier.name },
+        }),
+      ),
+    );
+  }
+  lirePdfInsere(messeId: number, pdfId: number) {
+    return this.appel(firstValueFrom(this.http.get(`/api/messes/${messeId}/pdfs/${pdfId}`, { responseType: 'blob' })));
+  }
+
   // ---------- Canevas ----------
   listerCanevas() {
     return this.appel(firstValueFrom(this.http.get<Canevas[]>('/api/canevas')));

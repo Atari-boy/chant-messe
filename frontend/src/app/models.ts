@@ -104,8 +104,12 @@ export interface BlocFeuille {
 
 /** Diapositive du brouillon du diaporama. */
 export interface DiapoBrouillon {
-  type: 'image' | 'vide' | 'texte';
+  type: 'image' | 'vide' | 'texte' | 'pdf';
   texte: string | null;
+  /** Type « pdf » : PDF envoyé, dont toutes les pages sont insérées à cet endroit. */
+  pdf_id?: number | null;
+  pdf_nom?: string | null;
+  pdf_nb_pages?: number | null;
 }
 
 /** Canevas de messe : liste de sections servant de point de départ à une nouvelle messe. */

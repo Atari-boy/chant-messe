@@ -4,7 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ApiService, ErreurApi } from '../api.service';
 import { ChantResume, Messe, ResultatGeneration, Section, SectionModele, SectionModif, TypeDocument } from '../models';
 import { ChantSelecteur } from '../shared/chant-selecteur';
-import { dateLongue, nomPdfFeuille } from '../shared/dates';
+import { dateLongue, nomPdfDiapos, nomPdfFeuille } from '../shared/dates';
 import { redimensionnerImage } from '../shared/image';
 
 type Mode = 'chant' | 'texte';
@@ -369,9 +369,7 @@ export class MesseEditeur implements OnInit, OnDestroy {
       const lien = document.createElement('a');
       const url = URL.createObjectURL(blob);
       const nom =
-        type === 'feuille'
-          ? nomPdfFeuille(m.titre, m.date_messe)
-          : `Diapos ${m.titre} ${m.date_messe}`.replace(/[^\p{L}\p{N} ._-]/gu, '');
+        type === 'feuille' ? nomPdfFeuille(m.titre, m.date_messe) : nomPdfDiapos(m.titre, m.date_messe);
       lien.href = url;
       lien.download = `${nom}.pdf`;
       lien.click();

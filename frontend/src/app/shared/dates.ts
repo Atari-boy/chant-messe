@@ -14,6 +14,14 @@ export function dateLongue(iso: string): string {
   return d.toLocaleDateString('fr-BE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 }
 
+/** Nom du PDF du diaporama : « Sainte Famille 2027-03-01 » (titre de la messe + date AAAA-MM-JJ). */
+export function nomPdfDiapos(titre: string, dateIso: string): string {
+  return `${titre} ${dateIso.slice(0, 10)}`
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /** Nom du PDF de la feuille de chant : « DC 20270301 Sainte Famille » (DC + date AAAAMMJJ + titre). */
 export function nomPdfFeuille(titre: string, dateIso: string): string {
   return `DC ${dateIso.slice(0, 10).replace(/-/g, '')} ${titre}`

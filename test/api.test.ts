@@ -18,7 +18,7 @@ before(async () => {
   process.env.NODE_ENV = 'test';
   ({ pool } = await import('../src/db'));
   await pool.query(
-    'DROP TABLE IF EXISTS canevas_section, canevas, messe_diapo, messe_feuille_bloc, messe_section, messe, chant_section_habituelle, chant_sequence, chant_partie, chant, section_modele CASCADE',
+    'DROP TABLE IF EXISTS canevas_section, canevas, messe_diapo, messe_pdf, messe_feuille_bloc, messe_section, messe, chant_section_habituelle, chant_sequence, chant_partie, chant, section_modele CASCADE',
   );
   await pool.query(readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8'));
   app = await (await import('../src/app')).buildApp();
@@ -246,11 +246,18 @@ test('changements du 22/12 : liens, chant du diaporama, Alléluia, nom du PDF, m
     await pool.query("INSERT INTO messe_feuille_bloc (messe_id, position, style, etiquette, texte) VALUES ($1,$2,$3,$4,'x')", [anc, i + 1, e ? 'bloc' : 'titre', e]);
   }
   await pool.query('DROP TABLE canevas_section, canevas');
+  // anciens diaporamas (sans PDF insérables)
+  await pool.query('ALTER TABLE messe_diapo DROP COLUMN pdf_id');
+  await pool.query('DROP TABLE messe_pdf');
+  await pool.query('ALTER TABLE messe_diapo DROP CONSTRAINT messe_diapo_type_ck, DROP CONSTRAINT messe_diapo_texte_ck');
+  await pool.query("ALTER TABLE messe_diapo ADD CHECK (type IN ('image','vide','texte')), ADD CHECK (type IN ('vide','image') OR texte IS NOT NULL)");
   const migration = readFileSync(new URL('../db/migrations.sql', import.meta.url), 'utf8');
   await pool.query(migration);
   await pool.query(migration); // rejouable
   const seps = await pool.query('SELECT separateur FROM messe_feuille_bloc WHERE messe_id = $1 ORDER BY position', [anc]);
   assert.deepEqual(seps.rows.map((x) => x.separateur), ['double', 'simple', 'simple', 'double', 'double', 'double']);
+  const pdfOk = (await pool.query("INSERT INTO messe_pdf (messe_id, nom, nb_pages, data) VALUES ($1,'a.pdf',1,'\\x00') RETURNING id", [anc])).rows[0].id;
+  await pool.query("INSERT INTO messe_diapo (messe_id, position, type, pdf_id) VALUES ($1, 1, 'pdf', $2)", [anc, pdfOk]);
   const cv = await pool.query('SELECT c.nom, count(s.id)::int AS n FROM canevas c JOIN canevas_section s ON s.canevas_id = c.id WHERE c.par_defaut GROUP BY c.nom');
   assert.deepEqual(cv.rows, [{ nom: 'Messe ordinaire', n: 14 }]);
   const r = await pool.query("SELECT nom FROM section_modele WHERE etiquette_simple ORDER BY ordre");
@@ -299,4 +306,45 @@ test('canevas : enregistrer une messe, créer depuis un canevas, renommer, suppr
   assert.equal((await app.inject({ method: 'DELETE', url: `/api/canevas/${defaut[0].id}` })).statusCode, 409); // défaut protégé
   assert.equal((await app.inject({ method: 'DELETE', url: `/api/canevas/${c.json().id}` })).statusCode, 204);
   assert.equal((await app.inject({ method: 'DELETE', url: `/api/canevas/${c.json().id}` })).statusCode, 404);
+});
+
+test('diaporama : insertion de PDF, fusion, nettoyage, nom du fichier', options, async () => {
+  const { genererDiaposPdf } = await import('../src/pdf/diapos');
+  const { PDFDocument } = await import('pdf-lib');
+  const pages = async (b: Buffer) => (await PDFDocument.load(b)).getPageCount();
+  const modele = await genererDiaposPdf('x', [{ type: 'texte', texte: 'a' }, { type: 'texte', texte: 'b' }, { type: 'texte', texte: 'c' }], null);
+  const messe = (await app.inject({ method: 'POST', url: '/api/messes', payload: { titre: 'Épiphanie', date_messe: '2027-01-03', preambule: 'Bienvenue à tous' } })).json();
+  await app.inject({ method: 'POST', url: `/api/messes/${messe.id}/diapos/brouillon` });
+  const base = (await app.inject({ method: 'GET', url: `/api/messes/${messe.id}/diapos/brouillon` })).json().diapos;
+
+  const envoyer = (id: number, corps: Buffer | string, nom = 'Affiche.pdf') =>
+    app.inject({ method: 'POST', url: `/api/messes/${id}/pdfs?nom=${encodeURIComponent(nom)}`, headers: { 'content-type': 'application/pdf' }, payload: corps });
+  assert.equal((await envoyer(messe.id, 'ceci n\'est pas un pdf')).statusCode, 400);
+  const ok = await envoyer(messe.id, modele);
+  assert.equal(ok.statusCode, 201);
+  assert.deepEqual([ok.json().nom, ok.json().nb_pages], ['Affiche.pdf', 3]);
+  const pdfId = ok.json().id;
+  assert.equal((await app.inject({ method: 'GET', url: `/api/messes/${messe.id}/pdfs/${pdfId}` })).rawPayload.subarray(0, 5).toString(), '%PDF-');
+
+  // le PDF d'une autre messe ne peut pas être utilisé
+  const autre = (await app.inject({ method: 'POST', url: '/api/messes', payload: { titre: 'Autre', date_messe: '2027-01-10' } })).json();
+  const etranger = (await envoyer(autre.id, modele)).json().id;
+  const mauvais = await app.inject({ method: 'PUT', url: `/api/messes/${messe.id}/diapos/brouillon`, payload: { diapos: [...base, { type: 'pdf', pdf_id: etranger }] } });
+  assert.equal(mauvais.statusCode, 400);
+  assert.equal((await app.inject({ method: 'PUT', url: `/api/messes/${messe.id}/diapos/brouillon`, payload: { diapos: [...base, { type: 'pdf' }] } })).statusCode, 400);
+
+  // insertion après la 1re diapositive
+  const avec = [base[0], { type: 'pdf', pdf_id: pdfId }, ...base.slice(1)];
+  const put = await app.inject({ method: 'PUT', url: `/api/messes/${messe.id}/diapos/brouillon`, payload: { diapos: avec } });
+  assert.equal(put.statusCode, 200);
+  const lu = put.json().diapos;
+  assert.deepEqual([lu[1].type, lu[1].pdf_nom, lu[1].pdf_nb_pages], ['pdf', 'Affiche.pdf', 3]);
+  const pdf = await app.inject({ method: 'GET', url: `/api/messes/${messe.id}/diapos.pdf` });
+  assert.equal(await pages(pdf.rawPayload), base.length + 3);
+  assert.match(String(pdf.headers['content-disposition']), /filename="Epiphanie 2027-01-03\.pdf"; filename\*=UTF-8''%C3%89piphanie%202027-01-03\.pdf/);
+
+  // retiré du brouillon puis enregistré : le PDF est supprimé
+  await app.inject({ method: 'PUT', url: `/api/messes/${messe.id}/diapos/brouillon`, payload: { diapos: base } });
+  assert.equal((await app.inject({ method: 'GET', url: `/api/messes/${messe.id}/pdfs/${pdfId}` })).statusCode, 404);
+  assert.equal(await pages((await app.inject({ method: 'GET', url: `/api/messes/${messe.id}/diapos.pdf` })).rawPayload), base.length);
 });

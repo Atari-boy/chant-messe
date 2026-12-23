@@ -31,6 +31,7 @@ DATABASE_URL="<chaîne Neon>" npm run import:feuille -- "Sainte Famille 27_12_20
 - **Mise en veille** : l'offre gratuite de Render endort le service après environ 15 minutes sans visite ; la première page met alors
   de l'ordre d'une minute à s'afficher. Neon peut aussi se réveiller lentement (le délai de connexion est prévu pour cela).
   Ouvrez l'application un peu avant d'en avoir besoin le dimanche.
+- **Espace** : les PDF insérés dans les diaporamas (15 Mo max chacun) sont stockés dans la base Neon, dont l'offre gratuite a un volume limité ; ils sont supprimés avec la messe.
 - **Sauvegarde** : `pg_dump "<chaîne Neon>" > sauvegarde.sql` de temps en temps (les chants sont le vrai capital).
 - **Mises à jour** : un `git push` redéploie. Si une version change le schéma, la section « Mise à jour d'une base » du README donne les commandes.
 - **Sécurité** : le jeton est la seule protection (une personne = un jeton). Ne partagez pas l'adresse avec le jeton.

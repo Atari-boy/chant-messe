@@ -26,8 +26,13 @@ export interface MesseDiaposSource extends Omit<MesseSource, 'sections'> {
 }
 
 export interface Diapo {
-  type: 'image' | 'vide' | 'texte';
+  /** 'pdf' : un PDF envoyé par l'utilisateur, inséré tel quel (toutes ses pages) à cet endroit. */
+  type: 'image' | 'vide' | 'texte' | 'pdf';
   texte: string | null;
+  pdf_id?: number | null;
+  /** Informations d'affichage, renseignées en lecture seulement. */
+  pdf_nom?: string | null;
+  pdf_nb_pages?: number | null;
 }
 
 export interface OptionsDiapos {

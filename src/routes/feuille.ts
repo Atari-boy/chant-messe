@@ -14,6 +14,13 @@ export const nomFichier = (titre: string, date: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
+/** « Sainte Famille 2027-03-01 » : titre de la messe + date AAAA-MM-JJ. */
+export const nomFichierDiapos = (titre: string, date: string) =>
+  `${titre} ${date.slice(0, 10)}`
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
 /** En-tête Content-Disposition avec nom UTF-8 (accents) et repli ASCII. */
 export const enteteFichier = (nom: string) =>
   `inline; filename="${nom.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e]/g, '_').replace(/"/g, '')}.pdf"; filename*=UTF-8''${encodeURIComponent(nom)}.pdf`;

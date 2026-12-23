@@ -112,20 +112,37 @@ export async function remplacerBrouillonFeuille(messeId: number, blocs: Bloc[]) 
 // Diaporama
 // ---------------------------------------------------------------
 export async function lireBrouillonDiapos(messeId: number, db: Db = pool): Promise<Diapo[]> {
-  const { rows } = await db.query('SELECT type, texte FROM messe_diapo WHERE messe_id = $1 ORDER BY position', [messeId]);
-  return rows;
+  const { rows } = await db.query(
+    `SELECT d.type, d.texte, d.pdf_id, p.nom AS pdf_nom, p.nb_pages AS pdf_nb_pages
+       FROM messe_diapo d LEFT JOIN messe_pdf p ON p.id = d.pdf_id
+      WHERE d.messe_id = $1 ORDER BY d.position`,
+    [messeId],
+  );
+  return rows.map((r) => (r.type === 'pdf' ? r : { type: r.type, texte: r.texte }));
 }
 
 async function ecrireDiapos(c: Db, messeId: number, diapos: Diapo[]) {
+  const pdfIds = [...new Set(diapos.flatMap((d) => (d.type === 'pdf' && d.pdf_id ? [d.pdf_id] : [])))];
+  if (pdfIds.length) {
+    const ok = await c.query('SELECT id FROM messe_pdf WHERE messe_id = $1 AND id = ANY($2::bigint[])', [messeId, pdfIds]);
+    if (ok.rowCount !== pdfIds.length) throw new HttpError(400, 'Un PDF désigné n\'a pas été envoyé pour cette messe');
+  }
   await c.query('DELETE FROM messe_diapo WHERE messe_id = $1', [messeId]);
   for (const [i, d] of diapos.entries()) {
-    await c.query('INSERT INTO messe_diapo (messe_id, position, type, texte) VALUES ($1,$2,$3,$4)', [
+    await c.query('INSERT INTO messe_diapo (messe_id, position, type, texte, pdf_id) VALUES ($1,$2,$3,$4,$5)', [
       messeId,
       i + 1,
       d.type,
-      d.type === 'vide' ? null : d.texte,
+      d.type === 'vide' || d.type === 'pdf' ? null : d.texte,
+      d.type === 'pdf' ? d.pdf_id : null,
     ]);
   }
+  // PDF envoyés mais n'apparaissant plus dans le brouillon : supprimés
+  await c.query(
+    `DELETE FROM messe_pdf WHERE messe_id = $1
+        AND id NOT IN (SELECT pdf_id FROM messe_diapo WHERE messe_id = $1 AND pdf_id IS NOT NULL)`,
+    [messeId],
+  );
 }
 
 /** Génère (ou régénère) le brouillon du diaporama. Refusé s'il existe déjà, sauf force = true. */

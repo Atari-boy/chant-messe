@@ -32,3 +32,25 @@ test('un bloc plus haut qu\'une colonne est écrit ligne à ligne', async () => 
   const pdf = await genererFeuillePdf('Test', [geant]);
   assert.ok(pages(pdf) >= 2);
 });
+
+test('diaporama : un PDF inséré est redimensionné en 4:3 entre deux diapositives', async () => {
+  const { genererDiaposPdf } = await import('../src/pdf/diapos');
+  const { PDFDocument } = await import('pdf-lib');
+  const a4 = await PDFDocument.create();
+  a4.addPage([595, 842]);
+  a4.addPage([842, 595]);
+  const insere = Buffer.from(await a4.save());
+  const pdf = await genererDiaposPdf(
+    'T',
+    [{ type: 'texte', texte: 'avant' }, { type: 'pdf', texte: null, pdf_id: 7 }, { type: 'vide', texte: null }],
+    null,
+    {},
+    new Map([[7, insere]]),
+  );
+  const doc = await PDFDocument.load(pdf);
+  assert.equal(doc.getPageCount(), 4);
+  for (const p of doc.getPages()) assert.deepEqual([p.getWidth(), p.getHeight()], [720, 540]);
+  // uniquement des PDF
+  const seul = await PDFDocument.load(await genererDiaposPdf('T', [{ type: 'pdf', texte: null, pdf_id: 7 }], null, {}, new Map([[7, insere]])));
+  assert.equal(seul.getPageCount(), 2);
+});

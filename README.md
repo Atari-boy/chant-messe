@@ -66,6 +66,12 @@ Les lignes coupées par la mise en page (sans ponctuation, suivies d'une minuscu
   enregistrez depuis une messe (« Enregistrer comme canevas… » : noms, ordre et affichage sur les diapos des sections, jamais les chants).
   Une nouvelle messe copie le canevas choisi (liste déroulante à la création) ; page « Gérer les canevas » pour renommer/supprimer.
   API : `GET/POST /api/canevas` (corps `{nom, messe_id, remplacer?}`), `PATCH/DELETE /api/canevas/:id`, `POST /api/messes` accepte `canevas_id`.
+- **PDF du diaporama** nommé `Titre AAAA-MM-JJ` (ex. `Sainte Famille 2027-03-01.pdf`).
+- **PDF insérés dans le diaporama** : dans « Retoucher » du diaporama, « + PDF… » sous une diapositive envoie un PDF (15 Mo max,
+  non protégé par mot de passe) dont **toutes les pages** sont insérées à cet endroit. Chaque page est redimensionnée pour tenir dans
+  une page 4:3 (feuille blanche centrée sur le fond bleu). Stockage en base (`messe_pdf`) ; un PDF retiré du brouillon puis enregistré est
+  supprimé. API : `POST /api/messes/:id/pdfs?nom=…` (corps `application/pdf`), `GET /api/messes/:id/pdfs/:pdfId`, diapositive `{type:'pdf', pdf_id}`.
+  Limites : pas de choix de pages (tout le PDF) ; une page pivotée (`/Rotate`) n'est pas redressée.
 - Messe : lien vers aelf.org (textes du jour) construit avec la date, ouvert en pop-up si le navigateur l'autorise.
 
 ## Principales routes (préfixe /api)
