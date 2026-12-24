@@ -2,7 +2,7 @@ import { Component, OnInit, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
 import { Canevas, MesseResume } from '../models';
-import { dateLongue, prochainDimanche } from '../shared/dates';
+import { ajouterJours, dateLongue, prochainDimanche } from '../shared/dates';
 
 @Component({
   selector: 'app-messes-liste',
@@ -47,8 +47,24 @@ import { dateLongue, prochainDimanche } from '../shared/dates';
               <strong>{{ m.titre }}</strong><br />
               <span class="date">{{ dateLongue(m.date_messe) }}</span>
             </a>
+            <button class="btn btn-petit" type="button" (click)="ouvrirDuplication(m)" [attr.aria-label]="'Dupliquer ' + m.titre">Dupliquer</button>
             <button class="btn btn-danger btn-petit" type="button" (click)="supprimer(m)">Supprimer</button>
           </li>
+          @if (duplication()?.id === m.id) {
+            <li class="carte creation" aria-label="Dupliquer la messe">
+              <div>
+                <label for="dup-titre">Titre de la copie</label>
+                <input #dt id="dup-titre" [value]="duplication()!.titre" />
+              </div>
+              <div>
+                <label for="dup-date">Date</label>
+                <input #dd id="dup-date" type="date" [value]="duplication()!.date" />
+              </div>
+              <button class="btn btn-primaire" type="button" (click)="dupliquer(m, dt.value, dd.value)" [disabled]="occupe()">Créer la copie</button>
+              <button class="btn" type="button" (click)="duplication.set(null)">Annuler</button>
+              <p class="aide">Copie les sections et les chants choisis. L'image, le préambule et les brouillons ne sont pas repris.</p>
+            </li>
+          }
         }
       </ul>
     }
@@ -65,6 +81,7 @@ export class MessesListe implements OnInit {
   protected readonly erreur = signal('');
   protected readonly dateParDefaut = prochainDimanche();
   protected readonly dateLongue = dateLongue;
+  protected readonly duplication = signal<{ id: number; titre: string; date: string } | null>(null);
 
   async ngOnInit() {
     await this.recharger();
@@ -93,6 +110,24 @@ export class MessesListe implements OnInit {
     try {
       const m = await this.api.creerMesse({ titre: titre.trim(), date_messe: date, canevas_id: canevasId ? Number(canevasId) : null });
       await this.router.navigate(['/messes', m.id]);
+    } catch (e) {
+      this.erreur.set((e as Error).message);
+    } finally {
+      this.occupe.set(false);
+    }
+  }
+
+  protected ouvrirDuplication(m: MesseResume) {
+    this.duplication.set({ id: m.id, titre: m.titre, date: ajouterJours(m.date_messe, 7) });
+  }
+
+  protected async dupliquer(m: MesseResume, titre: string, date: string) {
+    if (!titre.trim() || !date) return;
+    this.occupe.set(true);
+    try {
+      const copie = await this.api.dupliquerMesse(m.id, { titre: titre.trim(), date_messe: date });
+      this.duplication.set(null);
+      await this.router.navigate(['/messes', copie.id]);
     } catch (e) {
       this.erreur.set((e as Error).message);
     } finally {

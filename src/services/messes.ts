@@ -76,6 +76,25 @@ export async function creerMesse(input: {
   });
 }
 
+/**
+ * Copie les sections d'une messe (noms, ordre, chants, chant du diaporama, texte libre, diapos affichées).
+ * Ne sont PAS copiés : l'image et le préambule (ils changent à chaque messe) ni les brouillons (à régénérer).
+ */
+export async function dupliquerMesse(sourceId: number, input: { titre: string; date_messe: string }) {
+  return tx(async (c) => {
+    if (!(await c.query('SELECT 1 FROM messe WHERE id = $1', [sourceId])).rowCount) throw introuvable('Messe');
+    const r = await c.query('INSERT INTO messe (titre, date_messe) VALUES ($1,$2) RETURNING id', [input.titre, input.date_messe]);
+    const id: number = r.rows[0].id;
+    await c.query(
+      `INSERT INTO messe_section (messe_id, position, nom, section_modele_id, chant_id, chant_diapos_id, texte_libre, texte_diapos, afficher_diapos)
+       SELECT $1, position, nom, section_modele_id, chant_id, chant_diapos_id, texte_libre, texte_diapos, afficher_diapos
+         FROM messe_section WHERE messe_id = $2 ORDER BY position`,
+      [id, sourceId],
+    );
+    return lireMesse(id, c);
+  });
+}
+
 export async function modifierMesse(
   id: number,
   input: { titre: string; date_messe: string; preambule?: string | null },

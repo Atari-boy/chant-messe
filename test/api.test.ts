@@ -348,3 +348,32 @@ test('diaporama : insertion de PDF, fusion, nettoyage, nom du fichier', options,
   assert.equal((await app.inject({ method: 'GET', url: `/api/messes/${messe.id}/pdfs/${pdfId}` })).statusCode, 404);
   assert.equal(await pages((await app.inject({ method: 'GET', url: `/api/messes/${messe.id}/diapos.pdf` })).rawPayload), base.length);
 });
+
+test('messe : duplication (sections et chants copiés, ni image ni préambule ni brouillons)', options, async () => {
+  const chant = (await app.inject({ method: 'POST', url: '/api/chants', payload: chantExemple })).json();
+  const src = (await app.inject({ method: 'POST', url: '/api/messes', payload: { titre: 'Source', date_messe: '2027-01-03', preambule: 'Préambule source' } })).json();
+  const s0 = src.sections[0];
+  await app.inject({ method: 'PATCH', url: `/api/messes/${src.id}/sections/${s0.id}`, payload: { chant_id: chant.id } });
+  const sGloria = src.sections.find((s: { nom: string }) => s.nom === 'Gloria');
+  await app.inject({ method: 'DELETE', url: `/api/messes/${src.id}/sections/${sGloria.id}` });
+  await app.inject({ method: 'POST', url: `/api/messes/${src.id}/feuille/brouillon` });
+
+  const r = await app.inject({ method: 'POST', url: `/api/messes/${src.id}/dupliquer`, payload: { titre: 'Copie', date_messe: '2027-01-10' } });
+  assert.equal(r.statusCode, 201);
+  const copie = r.json();
+  assert.notEqual(copie.id, src.id);
+  assert.equal(copie.titre, 'Copie');
+  assert.equal(copie.date_messe, '2027-01-10');
+  assert.equal(copie.preambule, null);
+  assert.equal(copie.sections.length, 13);
+  assert.equal(copie.sections[0].chant_id, chant.id);
+  assert.ok(!copie.sections.some((s: { nom: string }) => s.nom === 'Gloria'));
+  assert.equal((await app.inject({ method: 'GET', url: `/api/messes/${copie.id}/feuille/brouillon` })).statusCode, 404);
+  // la source est intacte
+  const apres = (await app.inject({ method: 'GET', url: `/api/messes/${src.id}` })).json();
+  assert.equal(apres.preambule, 'Préambule source');
+  assert.equal(apres.sections.length, 13);
+
+  assert.equal((await app.inject({ method: 'POST', url: '/api/messes/999999/dupliquer', payload: { titre: 'X', date_messe: '2027-01-10' } })).statusCode, 404);
+  assert.equal((await app.inject({ method: 'POST', url: `/api/messes/${src.id}/dupliquer`, payload: { titre: '', date_messe: '2027-01-10' } })).statusCode, 400);
+});

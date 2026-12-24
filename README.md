@@ -41,6 +41,12 @@ npm run dev                 # API sur http://localhost:3000
 
 Prérequis : Node 20+. Pour l'import d'une ancienne feuille PDF : `pdftotext` (poppler-utils).
 
+## Dupliquer une messe
+
+Liste des messes → **Dupliquer** : choisir le titre et la date de la copie (proposée une semaine plus tard).
+Sont copiés : les sections (noms, ordre, chants, chant du diaporama, textes libres, « afficher sur les diapositives »).
+Ne sont pas repris : l'image, le préambule et les brouillons (à régénérer pour la nouvelle messe).
+
 ## Importer des chants en lot (documents Word)
 
 Bibliothèque → **Importer des chants…** : choisissez des fichiers `.docx` ou tout un dossier

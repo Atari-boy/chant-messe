@@ -17,7 +17,7 @@ describe('dates', () => {
   });
 });
 
-import { nomPdfDiapos, nomPdfFeuille } from './dates';
+import { ajouterJours, nomPdfDiapos, nomPdfFeuille } from './dates';
 describe('nomPdfFeuille', () => {
   it('titre + date AAAA-MM-JJ, comme le diaporama', () => {
     expect(nomPdfFeuille('Sainte Famille', '2027-03-01')).toBe('Sainte Famille 2027-03-01');
@@ -30,5 +30,12 @@ describe('nomPdfFeuille', () => {
 describe('nomPdfDiapos', () => {
   it('titre + date AAAA-MM-JJ', () => {
     expect(nomPdfDiapos('Sainte Famille', '2027-03-01')).toBe('Sainte Famille 2027-03-01');
+  });
+});
+
+describe('ajouterJours', () => {
+  it('ajoute des jours en passant les fins de mois et d\'année', () => {
+    expect(ajouterJours('2026-12-27', 7)).toBe('2027-01-03');
+    expect(ajouterJours('2027-02-28', 7)).toBe('2027-03-07');
   });
 });

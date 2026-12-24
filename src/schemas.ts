@@ -81,6 +81,11 @@ export const MesseCreation = MesseInput.extend({
   canevas_id: z.number().int().positive().nullish(), // absent : canevas par défaut (« Messe ordinaire »)
 });
 
+export const MesseDuplication = z.object({
+  titre: z.string().trim().min(1),
+  date_messe: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format attendu : AAAA-MM-JJ'),
+});
+
 // ---------- Canevas ----------
 export const CanevasCreation = z.object({
   nom: z.string().trim().min(1, 'Le nom du canevas est obligatoire').max(80),

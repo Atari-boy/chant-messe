@@ -83,6 +83,9 @@ export class ApiService {
   creerMesse(m: { titre: string; date_messe: string; canevas_id?: number | null }) {
     return this.appel(firstValueFrom(this.http.post<Messe>('/api/messes', m)));
   }
+  dupliquerMesse(id: number, m: { titre: string; date_messe: string }) {
+    return this.appel(firstValueFrom(this.http.post<Messe>(`/api/messes/${id}/dupliquer`, m)));
+  }
   lireMesse(id: number) {
     return this.appel(firstValueFrom(this.http.get<Messe>(`/api/messes/${id}`)));
   }

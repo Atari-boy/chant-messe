@@ -24,3 +24,11 @@ export function nomPdfDiapos(titre: string, dateIso: string): string {
 
 /** La feuille de chant porte le même nom que le diaporama. */
 export const nomPdfFeuille = nomPdfDiapos;
+
+/** AAAA-MM-JJ + n jours (sans décalage de fuseau). */
+export function ajouterJours(iso: string, n: number): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!m) return iso;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]) + n));
+  return d.toISOString().slice(0, 10);
+}
