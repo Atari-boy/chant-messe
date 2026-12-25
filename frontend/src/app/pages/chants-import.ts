@@ -242,7 +242,7 @@ export class ChantsImport implements OnInit {
         await this.api.creerChant({
           titre: l.titre.trim(),
           auteur: null,
-          notes: null,
+          notes: l.chant.avertissements.length ? 'Import — à vérifier :\n' + l.chant.avertissements.map((a) => `- ${a}`).join('\n') : null,
           url_ecoute: null,
           url_partition: null,
           parties: l.chant.parties,
