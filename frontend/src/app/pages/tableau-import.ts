@@ -119,16 +119,16 @@ interface CarteMesse {
                     @if (l.recherche) {
                       <app-chant-selecteur (choisi)="choisirChant(l, $event)" (ferme)="l.recherche = false; maj()" />
                     } @else {
-                      <select [attr.aria-label]="'Choix pour ' + l.section + ' — ' + c.titre" [value]="valeurSelect(l)" (change)="choix(l, $any($event.target).value)" [disabled]="c.creee">
-                        <option value="vide">— laisser vide —</option>
+                      <select [attr.aria-label]="'Choix pour ' + l.section + ' — ' + c.titre" (change)="choix(l, $any($event.target).value)" [disabled]="c.creee">
+                        <option value="vide" [selected]="valeurSelect(l) === 'vide'">— laisser vide —</option>
                         @if (l.chantId && !l.suggestions.some(s => s.id === l.chantId)) {
-                          <option [value]="'chant:' + l.chantId">♪ {{ l.chantTitre }}</option>
+                          <option [value]="'chant:' + l.chantId" [selected]="valeurSelect(l) === 'chant:' + l.chantId">♪ {{ l.chantTitre }}</option>
                         }
                         @for (s of l.suggestions; track s.id) {
-                          <option [value]="'chant:' + s.id">♪ {{ s.titre }} ({{ pourcent(s.score) }} %)</option>
+                          <option [value]="'chant:' + s.id" [selected]="valeurSelect(l) === 'chant:' + s.id">♪ {{ s.titre }} ({{ pourcent(s.score) }} %)</option>
                         }
                         <option value="autre">Chercher un autre chant…</option>
-                        <option value="texte">Texte libre</option>
+                        <option value="texte" [selected]="valeurSelect(l) === 'texte'">Texte libre</option>
                       </select>
                       @if (l.mode === 'texte') {
                         <textarea rows="2" [value]="l.texte" [disabled]="c.creee" (input)="l.texte = $any($event.target).value" [attr.aria-label]="'Texte de ' + l.section"></textarea>
