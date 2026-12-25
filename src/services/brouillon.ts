@@ -7,6 +7,7 @@ import {
   type PartieSource,
   type SectionSource,
 } from '../domain/feuille';
+import { filtrerSequence, parserCouplets } from '../domain/couplets';
 import { construireDiapos, type Diapo, type MesseDiaposSource, type OptionsDiapos } from '../domain/diapos';
 
 async function chargerSource(c: Db, messeId: number): Promise<MesseDiaposSource> {
@@ -20,7 +21,7 @@ async function chargerSource(c: Db, messeId: number): Promise<MesseDiaposSource>
 
   const secs = (
     await c.query(
-      `SELECT s.nom, s.chant_id, s.chant_diapos_id, s.texte_libre, s.texte_diapos, s.afficher_diapos,
+      `SELECT s.nom, s.chant_id, s.chant_diapos_id, s.texte_libre, s.texte_diapos, s.afficher_diapos, s.couplets,
               COALESCE(mo.etiquette_simple, FALSE) AS etiquette_simple
          FROM messe_section s LEFT JOIN section_modele mo ON mo.id = s.section_modele_id
         WHERE s.messe_id = $1 ORDER BY s.position`,
@@ -49,15 +50,23 @@ async function chargerSource(c: Db, messeId: number): Promise<MesseDiaposSource>
     dateMesse: m.date_messe,
     preambule: m.preambule,
     aImage: m.a_image,
-    sections: secs.map((s) => ({
+    sections: secs.map((s) => {
+      const choisis = parserCouplets(s.couplets);
+      const filtre = (ch: NonNullable<SectionSource['chant']> | null) => {
+        if (!ch || !choisis) return ch;
+        const type = new Map(ch.parties.map((p) => [p.id, p]));
+        return { ...ch, sequence: filtrerSequence(ch.sequence.map((id) => type.get(id)!), choisis).map((p) => p.id) };
+      };
+      return {
       nom: s.nom,
       texteLibre: s.texte_libre,
       texteDiapos: s.texte_diapos,
       afficherDiapos: s.afficher_diapos,
       etiquetteSimple: s.etiquette_simple,
-      chant: s.chant_id ? (chants.get(s.chant_id) ?? null) : null,
-      chantDiapos: s.chant_diapos_id ? (chants.get(s.chant_diapos_id) ?? null) : null,
-    })),
+      chant: filtre(s.chant_id ? (chants.get(s.chant_id) ?? null) : null),
+      chantDiapos: filtre(s.chant_diapos_id ? (chants.get(s.chant_diapos_id) ?? null) : null),
+      };
+    }),
   };
 }
 

@@ -128,6 +128,7 @@ CREATE TABLE messe_section (
     texte_diapos        TEXT,                               -- version complète pour les diapos (ex. Credo entier) ;
                                                             -- NULL = on utilise texte_libre
     afficher_diapos     BOOLEAN NOT NULL DEFAULT TRUE,      -- FALSE : « pas de dia »
+    couplets            TEXT,                               -- couplets à chanter (« 1-2 », « 3-5 ») ; NULL = tous
     CONSTRAINT messe_section_position_uq UNIQUE (messe_id, position) DEFERRABLE INITIALLY DEFERRED,
     CHECK (num_nonnulls(chant_id, texte_libre) <= 1)        -- vide autorisé (section à remplir)
 );

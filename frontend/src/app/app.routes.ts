@@ -3,6 +3,7 @@ import { Routes } from '@angular/router';
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'messes' },
   { path: 'messes', title: 'Messes', loadComponent: () => import('./pages/messes-liste').then((m) => m.MessesListe) },
+  { path: 'messes/import-tableau', title: 'Importer un tableau', loadComponent: () => import('./pages/tableau-import').then((m) => m.TableauImport) },
   {
     path: 'messes/:id',
     title: 'Assemblage de la messe',

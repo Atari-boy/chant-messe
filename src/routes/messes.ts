@@ -1,9 +1,10 @@
 import type { FastifyInstance } from 'fastify';
-import { IdParam, IdSectionParam, MesseCreation, MesseDuplication, MesseInput, OrdreSections, SectionCreation, SectionModif } from '../schemas';
+import { IdParam, IdSectionParam, MesseCreation, MesseDuplication, MesseInput, MessesLot, OrdreSections, SectionCreation, SectionModif } from '../schemas';
 import { introuvable } from '../errors';
 import {
   ajouterSection,
   creerMesse,
+  creerMessesEnLot,
   dupliquerMesse,
   lireMesse,
   listerMesses,
@@ -23,6 +24,11 @@ export async function messesRoutes(app: FastifyInstance) {
   app.post('/api/messes', async (req, reply) => {
     const messe = await creerMesse(MesseCreation.parse(req.body));
     return reply.code(201).send(messe);
+  });
+
+  app.post('/api/messes/lot', async (req, reply) => {
+    const { messes, canevas_id } = MessesLot.parse(req.body);
+    return reply.code(201).send(await creerMessesEnLot(messes, canevas_id));
   });
 
   app.post('/api/messes/:id/dupliquer', async (req, reply) => {

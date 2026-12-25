@@ -29,7 +29,7 @@ import { ajouterJours, dateLongue, prochainDimanche } from '../shared/dates';
       </div>
       <button class="btn btn-primaire" type="submit" [disabled]="occupe()">Créer la messe</button>
     </form>
-    <p class="lien-externe"><a routerLink="/canevas">Gérer les canevas</a></p>
+    <p class="lien-externe"><a routerLink="/messes/import-tableau">Importer un tableau mensuel (PDF)</a> · <a routerLink="/canevas">Gérer les canevas</a></p>
 
     @if (erreur()) {
       <p class="alerte alerte-erreur" role="alert">{{ erreur() }}</p>

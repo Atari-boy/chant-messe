@@ -89,3 +89,6 @@ BEGIN
     ALTER TABLE messe_diapo ADD CONSTRAINT messe_diapo_pdf_ck CHECK ((type = 'pdf') = (pdf_id IS NOT NULL));
   END IF;
 END $$;
+
+-- 24/12/2026 : couplets à chanter par section (tableau mensuel)
+ALTER TABLE messe_section ADD COLUMN IF NOT EXISTS couplets TEXT;

@@ -1,3 +1,4 @@
+import { TableauMensuel } from './shared/tableau';
 import { HttpClient, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom, tap } from 'rxjs';
@@ -82,6 +83,18 @@ export class ApiService {
   }
   creerMesse(m: { titre: string; date_messe: string; canevas_id?: number | null }) {
     return this.appel(firstValueFrom(this.http.post<Messe>('/api/messes', m)));
+  }
+  analyserTableau(fichier: File) {
+    return this.appel(
+      firstValueFrom(this.http.post<TableauMensuel>('/api/tableaux/analyser', fichier, { headers: { 'Content-Type': 'application/pdf' } })),
+    );
+  }
+  creerMessesLot(body: {
+    messes: { titre: string; date_messe: string; sections: { nom: string; chant_id?: number | null; texte_libre?: string | null; couplets?: string | null }[] }[];
+  }) {
+    return this.appel(
+      firstValueFrom(this.http.post<{ id: number; titre: string; date_messe: string; non_placees: string[] }[]>('/api/messes/lot', body)),
+    );
   }
   dupliquerMesse(id: number, m: { titre: string; date_messe: string }) {
     return this.appel(firstValueFrom(this.http.post<Messe>(`/api/messes/${id}/dupliquer`, m)));

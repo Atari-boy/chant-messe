@@ -377,3 +377,78 @@ test('messe : duplication (sections et chants copiés, ni image ni préambule ni
   assert.equal((await app.inject({ method: 'POST', url: '/api/messes/999999/dupliquer', payload: { titre: 'X', date_messe: '2027-01-10' } })).statusCode, 404);
   assert.equal((await app.inject({ method: 'POST', url: `/api/messes/${src.id}/dupliquer`, payload: { titre: '', date_messe: '2027-01-10' } })).statusCode, 400);
 });
+
+test('couplets à chanter : filtrent la feuille et le diaporama', options, async () => {
+  const chant = (await app.inject({ method: 'POST', url: '/api/chants', payload: {
+    titre: 'Chant à couplets',
+    parties: [{ cle: 'r', type: 'refrain', texte: 'REFRAINTEXTE' }, { cle: 'c1', type: 'couplet', numero: 1, texte: 'PREMIERCOUPLET' }, { cle: 'c2', type: 'couplet', numero: 2, texte: 'DEUXIEMECOUPLET' }, { cle: 'c3', type: 'couplet', numero: 3, texte: 'TROISIEMECOUPLET' }],
+    sequence: ['c1', 'r', 'c2', 'r', 'c3', 'r'],
+  } })).json();
+  const m = (await app.inject({ method: 'POST', url: '/api/messes', payload: { titre: 'Couplets', date_messe: '2027-02-07' } })).json();
+  const ouv = m.sections[0];
+  const mauvais = await app.inject({ method: 'PATCH', url: `/api/messes/${m.id}/sections/${ouv.id}`, payload: { chant_id: chant.id, couplets: 'abc' } });
+  assert.equal(mauvais.statusCode, 400);
+  const ok = await app.inject({ method: 'PATCH', url: `/api/messes/${m.id}/sections/${ouv.id}`, payload: { chant_id: chant.id, couplets: '1-2' } });
+  assert.equal(ok.json().couplets, '1-2');
+  const f = (await app.inject({ method: 'POST', url: `/api/messes/${m.id}/feuille/brouillon` })).json();
+  const texte = JSON.stringify(f);
+  assert.ok(texte.includes('PREMIERCOUPLET') && texte.includes('DEUXIEMECOUPLET'));
+  assert.ok(!texte.includes('TROISIEMECOUPLET'));
+  const d = (await app.inject({ method: 'POST', url: `/api/messes/${m.id}/diapos/brouillon` })).json();
+  assert.ok(!JSON.stringify(d).includes('TROISIEMECOUPLET'));
+  // la duplication reprend les couplets
+  const copie = (await app.inject({ method: 'POST', url: `/api/messes/${m.id}/dupliquer`, payload: { titre: 'Copie couplets', date_messe: '2027-02-14' } })).json();
+  assert.equal(copie.sections[0].couplets, '1-2');
+  // effacer le filtre
+  const tous = await app.inject({ method: 'PATCH', url: `/api/messes/${m.id}/sections/${ouv.id}`, payload: { couplets: '' } });
+  assert.equal(tous.json().couplets, null);
+});
+
+test('tableau mensuel : analyse du PDF et création des messes en lot', options, async () => {
+  const pdf = readFileSync(new URL('./fixtures/janvier-2027.pdf.fixture', import.meta.url));
+  const r = await app.inject({ method: 'POST', url: '/api/tableaux/analyser', headers: { 'content-type': 'application/pdf' }, payload: pdf });
+  assert.equal(r.statusCode, 200);
+  assert.equal(r.json().messes.length, 5);
+  const mauvais = await app.inject({ method: 'POST', url: '/api/tableaux/analyser', headers: { 'content-type': 'application/pdf' }, payload: Buffer.from('pas un pdf') });
+  assert.equal(mauvais.statusCode, 400);
+  const vide = await app.inject({ method: 'POST', url: '/api/tableaux/analyser', headers: { 'content-type': 'application/pdf' }, payload: Buffer.from('%PDF-1.4\n%%EOF') });
+  assert.equal(vide.statusCode, 422);
+
+  const chant = (await app.inject({ method: 'POST', url: '/api/chants', payload: chantExemple })).json();
+  const lot = await app.inject({
+    method: 'POST',
+    url: '/api/messes/lot',
+    payload: {
+      messes: [
+        { titre: 'Epiphanie', date_messe: '2027-01-03', sections: [
+          { nom: 'ouverture', chant_id: chant.id, couplets: '1-2' },
+          { nom: 'Psaume', texte_libre: 'Toutes les nations, Seigneur' },
+          { nom: 'Section inconnue', texte_libre: 'x' },
+        ] },
+        { titre: 'Baptême du Seigneur', date_messe: '2027-01-10', sections: [{ nom: 'Envoi', chant_id: chant.id }] },
+      ],
+    },
+  });
+  assert.equal(lot.statusCode, 201);
+  const crees = lot.json();
+  assert.equal(crees.length, 2);
+  assert.deepEqual(crees[0].non_placees, ['Section inconnue']);
+  const m = (await app.inject({ method: 'GET', url: `/api/messes/${crees[0].id}` })).json();
+  assert.equal(m.sections.length, 14);
+  assert.equal(m.sections.find((s: { nom: string }) => s.nom === 'Ouverture').chant_id, chant.id);
+  assert.equal(m.sections.find((s: { nom: string }) => s.nom === 'Ouverture').couplets, '1-2');
+  assert.equal(m.sections.find((s: { nom: string }) => s.nom === 'Psaume').texte_libre, 'Toutes les nations, Seigneur');
+
+  // tout ou rien : une erreur dans la 2e messe n'en laisse aucune
+  const avant = (await app.inject({ method: 'GET', url: '/api/messes' })).json().length;
+  const ko = await app.inject({
+    method: 'POST',
+    url: '/api/messes/lot',
+    payload: { messes: [
+      { titre: 'A', date_messe: '2027-02-07', sections: [] },
+      { titre: 'B', date_messe: '2027-02-14', sections: [{ nom: 'Envoi', chant_id: chant.id, texte_libre: 'les deux' }] },
+    ] },
+  });
+  assert.equal(ko.statusCode, 400);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/messes' })).json().length, avant);
+});

@@ -86,6 +86,33 @@ export const MesseDuplication = z.object({
   date_messe: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format attendu : AAAA-MM-JJ'),
 });
 
+const coupletsChamp = z
+  .string()
+  .trim()
+  .refine((v) => v === '' || /^\d+(\s*[-–—,;]\s*\d+)*$/.test(v), 'Format attendu : 1-2, 3-5 ou 1,3')
+  .transform((v) => v || null);
+
+export const MessesLot = z.object({
+  canevas_id: z.number().int().positive().nullish(),
+  messes: z
+    .array(
+      z.object({
+        titre: z.string().trim().min(1),
+        date_messe: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Format attendu : AAAA-MM-JJ'),
+        sections: z.array(
+          z.object({
+            nom: z.string().trim().min(1),
+            chant_id: z.number().int().positive().nullish(),
+            texte_libre: texte.nullish(),
+            couplets: coupletsChamp.nullish(),
+          }),
+        ),
+      }),
+    )
+    .min(1)
+    .max(40),
+});
+
 // ---------- Canevas ----------
 export const CanevasCreation = z.object({
   nom: z.string().trim().min(1, 'Le nom du canevas est obligatoire').max(80),
@@ -102,6 +129,7 @@ export const SectionCreation = z.object({
   texte_libre: texte.nullish(),
   texte_diapos: texte.nullish(),
   afficher_diapos: z.boolean().optional(), // absent : valeur par défaut du modèle de section
+  couplets: coupletsChamp.nullish(),
   position: z.number().int().positive().optional(),
 });
 export const SectionModif = z
@@ -112,6 +140,7 @@ export const SectionModif = z
     texte_libre: texte.nullable(),
     texte_diapos: texte.nullable(),
     afficher_diapos: z.boolean(),
+    couplets: coupletsChamp.nullable(),
   })
   .partial();
 export const OrdreSections = z.object({ ids: z.array(z.number().int().positive()).min(1) });

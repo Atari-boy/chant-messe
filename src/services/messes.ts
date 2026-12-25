@@ -27,7 +27,7 @@ export async function lireMesse(id: number, db: Db = pool) {
     `SELECT s.id, s.position, s.nom, s.section_modele_id, s.chant_id, c.titre AS chant_titre,
             c.url_ecoute AS chant_url_ecoute, c.url_partition AS chant_url_partition,
             s.chant_diapos_id, cd.titre AS chant_diapos_titre,
-            s.texte_libre, s.texte_diapos, s.afficher_diapos
+            s.texte_libre, s.texte_diapos, s.afficher_diapos, s.couplets
        FROM messe_section s
        LEFT JOIN chant c ON c.id = s.chant_id
        LEFT JOIN chant cd ON cd.id = s.chant_diapos_id
@@ -37,14 +37,23 @@ export async function lireMesse(id: number, db: Db = pool) {
   return { ...m.rows[0], sections: s.rows };
 }
 
-export async function creerMesse(input: {
+interface NouvelleMesse {
   titre: string;
   date_messe: string;
   preambule?: string | null;
   avec_sections_modele: boolean;
   canevas_id?: number | null;
-}) {
+}
+
+export async function creerMesse(input: NouvelleMesse) {
   return tx(async (c) => {
+    const id = await insererMesse(c, input);
+    return lireMesse(id, c);
+  });
+}
+
+async function insererMesse(c: Db, input: NouvelleMesse): Promise<number> {
+  {
     const r = await c.query('INSERT INTO messe (titre, date_messe, preambule) VALUES ($1,$2,$3) RETURNING id', [
       input.titre,
       input.date_messe,
@@ -72,7 +81,46 @@ export async function creerMesse(input: {
         );
       }
     }
-    return lireMesse(id, c);
+    return id;
+  }
+}
+
+const norme = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+export interface MesseLot {
+  titre: string;
+  date_messe: string;
+  sections: { nom: string; chant_id?: number | null; texte_libre?: string | null; couplets?: string | null }[];
+}
+
+/**
+ * Crée plusieurs messes d'un coup (tableau mensuel), chacune avec le canevas indiqué (par défaut « Messe ordinaire »),
+ * puis remplit les sections désignées par leur nom. Tout ou rien.
+ */
+export async function creerMessesEnLot(messes: MesseLot[], canevasId?: number | null) {
+  return tx(async (c) => {
+    const resultat: { id: number; titre: string; date_messe: string; non_placees: string[] }[] = [];
+    for (const m of messes) {
+      const id = await insererMesse(c, { titre: m.titre, date_messe: m.date_messe, avec_sections_modele: true, canevas_id: canevasId });
+      const secs = (await c.query('SELECT id, nom FROM messe_section WHERE messe_id = $1', [id])).rows as { id: number; nom: string }[];
+      const non_placees: string[] = [];
+      for (const s of m.sections) {
+        const cible = secs.find((x) => norme(x.nom) === norme(s.nom));
+        if (!cible) {
+          non_placees.push(s.nom);
+          continue;
+        }
+        if (s.chant_id && s.texte_libre?.trim()) throw new HttpError(400, `Section « ${s.nom} » : un chant OU un texte libre, pas les deux`);
+        await c.query('UPDATE messe_section SET chant_id = $2, texte_libre = $3, couplets = $4 WHERE id = $1', [
+          cible.id,
+          s.chant_id ?? null,
+          s.texte_libre?.trim() ? s.texte_libre : null,
+          s.chant_id ? (s.couplets ?? null) : null,
+        ]);
+      }
+      resultat.push({ id, titre: m.titre, date_messe: m.date_messe, non_placees });
+    }
+    return resultat;
   });
 }
 
@@ -86,8 +134,8 @@ export async function dupliquerMesse(sourceId: number, input: { titre: string; d
     const r = await c.query('INSERT INTO messe (titre, date_messe) VALUES ($1,$2) RETURNING id', [input.titre, input.date_messe]);
     const id: number = r.rows[0].id;
     await c.query(
-      `INSERT INTO messe_section (messe_id, position, nom, section_modele_id, chant_id, chant_diapos_id, texte_libre, texte_diapos, afficher_diapos)
-       SELECT $1, position, nom, section_modele_id, chant_id, chant_diapos_id, texte_libre, texte_diapos, afficher_diapos
+      `INSERT INTO messe_section (messe_id, position, nom, section_modele_id, chant_id, chant_diapos_id, texte_libre, texte_diapos, afficher_diapos, couplets)
+       SELECT $1, position, nom, section_modele_id, chant_id, chant_diapos_id, texte_libre, texte_diapos, afficher_diapos, couplets
          FROM messe_section WHERE messe_id = $2 ORDER BY position`,
       [id, sourceId],
     );
@@ -140,6 +188,7 @@ export async function ajouterSection(
     texte_libre?: string | null;
     texte_diapos?: string | null;
     afficher_diapos?: boolean;
+    couplets?: string | null;
     position?: number;
   },
 ) {
@@ -167,8 +216,8 @@ export async function ajouterSection(
       pos,
     ]);
     const r = await c.query(
-      `INSERT INTO messe_section (messe_id, position, nom, section_modele_id, chant_id, chant_diapos_id, texte_libre, texte_diapos, afficher_diapos)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+      `INSERT INTO messe_section (messe_id, position, nom, section_modele_id, chant_id, chant_diapos_id, texte_libre, texte_diapos, afficher_diapos, couplets)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
       [
         messeId,
         pos,
@@ -179,6 +228,7 @@ export async function ajouterSection(
         input.texte_libre?.trim() ? input.texte_libre : null,
         input.texte_diapos?.trim() ? input.texte_diapos : null,
         afficher,
+        input.couplets ?? null,
       ],
     );
     await toucher(c, messeId);
@@ -196,6 +246,7 @@ export async function modifierSection(
     texte_libre?: string | null;
     texte_diapos?: string | null;
     afficher_diapos?: boolean;
+    couplets?: string | null;
   },
 ) {
   if (patch.chant_id && patch.texte_libre?.trim()) {
@@ -223,7 +274,7 @@ export async function modifierSection(
       throw new HttpError(400, 'Un chant différent pour le diaporama suppose un chant pour la feuille de chant');
     }
     await c.query(
-      `UPDATE messe_section SET nom=$3, chant_id=$4, texte_libre=$5, texte_diapos=$6, afficher_diapos=$7, chant_diapos_id=$8
+      `UPDATE messe_section SET nom=$3, chant_id=$4, texte_libre=$5, texte_diapos=$6, afficher_diapos=$7, chant_diapos_id=$8, couplets=$9
         WHERE id=$1 AND messe_id=$2`,
       [
         sectionId,
@@ -234,6 +285,7 @@ export async function modifierSection(
         patch.texte_diapos !== undefined ? (patch.texte_diapos?.trim() ? patch.texte_diapos : null) : cur.texte_diapos,
         patch.afficher_diapos ?? cur.afficher_diapos,
         chantDiaposId,
+        patch.couplets !== undefined ? patch.couplets : cur.couplets,
       ],
     );
     await toucher(c, messeId);

@@ -41,6 +41,20 @@ npm run dev                 # API sur http://localhost:3000
 
 Prérequis : Node 20+. Pour l'import d'une ancienne feuille PDF : `pdftotext` (poppler-utils).
 
+## Importer un tableau mensuel (PDF)
+
+Messes → **Importer un tableau mensuel (PDF)** : choisir un ou plusieurs tableaux (joindre ensemble ceux qui se renvoient
+l'un à l'autre). Le PDF est lu côté serveur (grille et texte) ; l'aperçu propose une messe par ligne :
+- date et titre modifiables (« Mercredi des Cendres » : date calculée d'après Pâques) ;
+- chants du tableau rapprochés de la bibliothèque (accents, casse, ponctuation ignorés ; choix automatique à partir de 85 % de
+  ressemblance, sinon suggestions ou « Chercher un autre chant… ») ;
+- Psaume et Prière universelle : texte libre (« S » devient « Seigneur ») ;
+- chants communs du mois (Kyrie, Gloria, Alléluia, Sanctus, Anamnèse, Agneau de Dieu), « IDEM FÉVRIER » et « Voir le commun de
+  Janvier » résolus si le tableau du mois visé est joint ;
+- « 1-2 », « 3-5 »… = **couplets à chanter**, enregistrés par section (champ « Couplets » de l'assemblage) : la feuille et le
+  diaporama n'affichent que ces couplets (refrain inclus) ;
+- cases « FM » / « idem » / vides signalées en jaune. Toutes les messes cochées sont créées d'un coup (tout ou rien).
+
 ## Dupliquer une messe
 
 Liste des messes → **Dupliquer** : choisir le titre et la date de la copie (proposée une semaine plus tard).
