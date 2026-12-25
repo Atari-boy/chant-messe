@@ -80,6 +80,15 @@ describe('analyserFichierChant', () => {
   });
 });
 
+describe('fond musical', () => {
+  it('« FM, pas de dia » sans paroles : chant créé avec le texte FM', () => {
+    const r = analyserFichierChant('x/11-communion/11-communion-FM, pas de dia.docx', ['11-communion:']);
+    expect(r.titre).toBe('FM, pas de dia');
+    expect(r.parties.map((p) => p.texte)).toEqual(['FM']);
+    expect(r.sections).toEqual(['Communion']);
+  });
+});
+
 describe('fusionnerDoublons', () => {
   it('un même chant dans plusieurs dossiers : sections réunies', () => {
     const a = analyserFichierChant('x/1-ouverture/1-ouverture-Dieu nous a tous appelés.docx', ['Texte']);

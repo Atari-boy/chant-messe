@@ -115,8 +115,13 @@ export function analyserFichierChant(chemin: string, lignes: string[]): ChantImp
   if (a.parties.some((p) => /^contrechant\s*:/im.test(p.texte))) {
     avertissements.push('Contient un « Contrechant : » laissé dans le texte du chant.');
   }
-  if (a.parties.length === 0) avertissements.push('Aucun texte trouvé dans ce document.');
-  return { sources: [chemin], titre, parties: a.parties, sequence: a.sequence, sections: section ? [section] : [], avertissements };
+  let { parties, sequence } = a;
+  if (parties.length === 0 && /pas de dia/i.test(nomFichier)) {
+    // « FM, pas de dia » : fond musical, sans paroles
+    parties = [{ cle: 'c1', type: 'couplet', numero: 1, texte: 'FM' }];
+    sequence = ['c1'];
+  } else if (parties.length === 0) avertissements.push('Aucun texte trouvé dans ce document.');
+  return { sources: [chemin], titre, parties, sequence, sections: section ? [section] : [], avertissements };
 }
 
 /** Un même chant rangé dans plusieurs dossiers n'est créé qu'une fois, avec toutes ses sections habituelles. */

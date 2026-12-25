@@ -181,7 +181,7 @@ export class ChantsImport implements OnInit {
       }
       try {
         const c = analyserFichierChant(chemin, lignesDepuisDocx(await f.arrayBuffer()));
-        if (/pas de dia/i.test(f.name)) c.avertissements.push('Le nom du fichier indique « pas de dia » : à vérifier.');
+        if (/pas de dia/i.test(f.name)) c.avertissements.push('Fond musical (« pas de dia ») : chant créé avec le texte « FM ».');
         lus.push(c);
       } catch (e) {
         ignores.push(`${chemin} — ${(e as Error).message}`);

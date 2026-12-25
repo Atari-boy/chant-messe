@@ -81,7 +81,28 @@ async function insererMesse(c: Db, input: NouvelleMesse): Promise<number> {
         );
       }
     }
+    if (input.avec_sections_modele) await appliquerChantsFixes(c, id);
     return id;
+  }
+}
+
+const normeTitre = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+/** Chants imposés : Notre Père et Credo ont toujours la même version (feuille de chant / diaporama). */
+const CHANTS_FIXES = [
+  { section: 'notre pere', feuille: 'notre pere (feuille de chant)', diapos: 'notre pere' },
+  { section: 'credo', feuille: 'credo (feuille de chant)', diapos: 'credo' },
+];
+
+async function appliquerChantsFixes(c: Db, messeId: number) {
+  const chants = (await c.query('SELECT id, titre FROM chant')).rows as { id: number; titre: string }[];
+  const trouver = (t: string) => chants.find((x) => normeTitre(x.titre) === t)?.id ?? null;
+  const secs = (await c.query('SELECT id, nom FROM messe_section WHERE messe_id = $1 AND chant_id IS NULL AND texte_libre IS NULL', [messeId])).rows as { id: number; nom: string }[];
+  for (const f of CHANTS_FIXES) {
+    const sec = secs.find((s) => normeTitre(s.nom) === f.section);
+    const feuille = trouver(f.feuille);
+    if (!sec || !feuille) continue;
+    await c.query('UPDATE messe_section SET chant_id = $2, chant_diapos_id = $3 WHERE id = $1', [sec.id, feuille, trouver(f.diapos)]);
   }
 }
 
@@ -90,7 +111,7 @@ const norme = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').
 export interface MesseLot {
   titre: string;
   date_messe: string;
-  sections: { nom: string; chant_id?: number | null; texte_libre?: string | null; couplets?: string | null }[];
+  sections: { nom: string; chant_id?: number | null; texte_libre?: string | null; couplets?: string | null; afficher_diapos?: boolean }[];
 }
 
 /**
@@ -111,11 +132,12 @@ export async function creerMessesEnLot(messes: MesseLot[], canevasId?: number | 
           continue;
         }
         if (s.chant_id && s.texte_libre?.trim()) throw new HttpError(400, `Section « ${s.nom} » : un chant OU un texte libre, pas les deux`);
-        await c.query('UPDATE messe_section SET chant_id = $2, texte_libre = $3, couplets = $4 WHERE id = $1', [
+        await c.query('UPDATE messe_section SET chant_id = $2, texte_libre = $3, couplets = $4, afficher_diapos = COALESCE($5, afficher_diapos) WHERE id = $1', [
           cible.id,
           s.chant_id ?? null,
           s.texte_libre?.trim() ? s.texte_libre : null,
           s.chant_id ? (s.couplets ?? null) : null,
+          s.afficher_diapos ?? null,
         ]);
       }
       resultat.push({ id, titre: m.titre, date_messe: m.date_messe, non_placees });

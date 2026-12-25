@@ -90,7 +90,7 @@ export class ApiService {
     );
   }
   creerMessesLot(body: {
-    messes: { titre: string; date_messe: string; sections: { nom: string; chant_id?: number | null; texte_libre?: string | null; couplets?: string | null }[] }[];
+    messes: { titre: string; date_messe: string; sections: { nom: string; chant_id?: number | null; texte_libre?: string | null; couplets?: string | null; afficher_diapos?: boolean }[] }[];
   }) {
     return this.appel(
       firstValueFrom(this.http.post<{ id: number; titre: string; date_messe: string; non_placees: string[] }[]>('/api/messes/lot', body)),

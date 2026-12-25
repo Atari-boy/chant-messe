@@ -105,6 +105,7 @@ export const MessesLot = z.object({
             chant_id: z.number().int().positive().nullish(),
             texte_libre: texte.nullish(),
             couplets: coupletsChamp.nullish(),
+            afficher_diapos: z.boolean().optional(),
           }),
         ),
       }),

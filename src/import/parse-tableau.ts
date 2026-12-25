@@ -76,13 +76,9 @@ export function lireCase(section: string, nature: 'chant' | 'texte', lignes: str
   let t = assembler(lignes);
   if (t === '') return base;
   if (/^idem$/i.test(t)) return { ...base, nature: 'a_preciser', note: 'idem' };
-  if (/^FM$/i.test(t)) return { ...base, nature: 'a_preciser', note: 'FM' };
-  let note: string | null = null;
-  const fm = /^FM\s+(.+)$/.exec(t);
-  if (fm) {
-    note = 'FM';
-    t = fm[1]!;
-  }
+  // FM = fond musical (Communion) : chant de la bibliothèque « FM, pas de dia »
+  if (/^FM$/i.test(t)) return { ...base, nature: 'chant', texte: 'FM, pas de dia', note: 'FM = fond musical, sans diapositive' };
+  const note: string | null = null;
   if (nature === 'texte') return { ...base, nature: 'texte', texte: developper(t), note };
   let couplets: string | null = null;
   const c = COUPLETS_FIN.exec(t);

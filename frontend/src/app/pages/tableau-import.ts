@@ -18,6 +18,8 @@ interface LigneSection {
   couplets: string;
   suggestions: Candidat[];
   recherche: boolean;
+  /** Fond musical : rien à afficher sur les diapositives. */
+  sansDia: boolean;
 }
 
 interface CarteMesse {
@@ -272,6 +274,7 @@ export class TableauImport implements OnInit {
         couplets: c.couplets ?? '',
         suggestions,
         recherche: false,
+        sansDia: /fond musical/.test(c.note ?? ''),
       };
     });
     const date = m.date ?? '';
@@ -293,7 +296,7 @@ export class TableauImport implements OnInit {
             .filter((l) => (l.mode === 'chant' && l.chantId) || (l.mode === 'texte' && l.texte.trim()))
             .map((l) =>
               l.mode === 'chant'
-                ? { nom: l.section, chant_id: l.chantId, couplets: l.couplets.trim() || null }
+                ? { nom: l.section, chant_id: l.chantId, couplets: l.couplets.trim() || null, ...(l.sansDia ? { afficher_diapos: false } : {}) }
                 : { nom: l.section, texte_libre: l.texte },
             ),
         })),

@@ -425,7 +425,7 @@ test('tableau mensuel : analyse du PDF et création des messes en lot', options,
           { nom: 'Psaume', texte_libre: 'Toutes les nations, Seigneur' },
           { nom: 'Section inconnue', texte_libre: 'x' },
         ] },
-        { titre: 'Baptême du Seigneur', date_messe: '2027-01-10', sections: [{ nom: 'Envoi', chant_id: chant.id }] },
+        { titre: 'Baptême du Seigneur', date_messe: '2027-01-10', sections: [{ nom: 'Communion', chant_id: chant.id, afficher_diapos: false }] },
       ],
     },
   });
@@ -438,6 +438,9 @@ test('tableau mensuel : analyse du PDF et création des messes en lot', options,
   assert.equal(m.sections.find((s: { nom: string }) => s.nom === 'Ouverture').chant_id, chant.id);
   assert.equal(m.sections.find((s: { nom: string }) => s.nom === 'Ouverture').couplets, '1-2');
   assert.equal(m.sections.find((s: { nom: string }) => s.nom === 'Psaume').texte_libre, 'Toutes les nations, Seigneur');
+  const m2 = (await app.inject({ method: 'GET', url: `/api/messes/${crees[1].id}` })).json();
+  assert.equal(m2.sections.find((s: { nom: string }) => s.nom === 'Communion').afficher_diapos, false);
+  assert.equal(m2.sections.find((s: { nom: string }) => s.nom === 'Envoi').afficher_diapos, true);
 
   // tout ou rien : une erreur dans la 2e messe n'en laisse aucune
   const avant = (await app.inject({ method: 'GET', url: '/api/messes' })).json().length;
@@ -451,4 +454,24 @@ test('tableau mensuel : analyse du PDF et création des messes en lot', options,
   });
   assert.equal(ko.statusCode, 400);
   assert.equal((await app.inject({ method: 'GET', url: '/api/messes' })).json().length, avant);
+});
+
+test('Notre Père et Credo : versions imposées à la création d\'une messe', options, async () => {
+  const mk = async (titre: string) =>
+    (await app.inject({ method: 'POST', url: '/api/chants', payload: { ...chantExemple, titre, sections_habituelles: [] } })).json();
+  const npFeuille = await mk('Notre Père (feuille de chant)');
+  const np = await mk('Notre Père');
+  const credoFeuille = await mk('Credo (feuille de chant)');
+  const credo = await mk('Credo');
+  const m = (await app.inject({ method: 'POST', url: '/api/messes', payload: { titre: 'Fixes', date_messe: '2027-04-04' } })).json();
+  const sec = (nom: string) => m.sections.find((s: { nom: string }) => s.nom === nom);
+  assert.equal(sec('Notre Père').chant_id, npFeuille.id);
+  assert.equal(sec('Notre Père').chant_diapos_id, np.id);
+  assert.equal(sec('Credo').chant_id, credoFeuille.id);
+  assert.equal(sec('Credo').chant_diapos_id, credo.id);
+  assert.equal(sec('Gloria').chant_id, null);
+  // via le tableau mensuel aussi
+  const lot = (await app.inject({ method: 'POST', url: '/api/messes/lot', payload: { messes: [{ titre: 'Lot', date_messe: '2027-04-11', sections: [] }] } })).json();
+  const m2 = (await app.inject({ method: 'GET', url: `/api/messes/${lot[0].id}` })).json();
+  assert.equal(m2.sections.find((s: { nom: string }) => s.nom === 'Credo').chant_diapos_id, credo.id);
 });

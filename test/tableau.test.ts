@@ -32,8 +32,9 @@ test('février 2027 : commun, dates, couplets, Mercredi des Cendres, « Voir le 
   assert.equal(psaume.nature, 'texte');
   assert.equal(psaume.texte, 'Bénissons le Seigneur qui guérit nos blessures');
   const comm = t.messes[2]!.cases.find((c) => c.section === 'Communion')!;
-  assert.equal(comm.nature, 'a_preciser');
-  assert.equal(comm.note, 'FM');
+  assert.equal(comm.nature, 'chant');
+  assert.equal(comm.texte, 'FM, pas de dia');
+  assert.match(comm.note ?? '', /fond musical/);
   assert.equal(t.messes[3]!.cases.at(-1)!.couplets, '3-4');
 });
 

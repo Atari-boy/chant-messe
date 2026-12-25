@@ -55,6 +55,12 @@ l'un à l'autre). Le PDF est lu côté serveur (grille et texte) ; l'aperçu pro
   diaporama n'affichent que ces couplets (refrain inclus) ;
 - cases « FM » / « idem » / vides signalées en jaune. Toutes les messes cochées sont créées d'un coup (tout ou rien).
 
+## Notre Père et Credo
+
+À la création d'une messe (formulaire, canevas ou tableau mensuel), les sections **Notre Père** et **Credo** reçoivent automatiquement
+les chants « Notre Père (feuille de chant) » / « Credo (feuille de chant) » pour la feuille de chant, et « Notre Père » / « Credo »
+pour le diaporama — à condition que ces chants existent dans la bibliothèque (titres exacts, accents et casse ignorés).
+
 ## Dupliquer une messe
 
 Liste des messes → **Dupliquer** : choisir le titre et la date de la copie (proposée une semaine plus tard).
