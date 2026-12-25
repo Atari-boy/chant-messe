@@ -225,3 +225,12 @@ label { display: block; font-size: .85rem; color: var(--encre-douce); margin-bot
 .sections-canevas { margin: .3rem 0 0; padding-left: 1.4rem; font-size: .9rem; columns: 2; }
 
 .diapo-carte.pdf-insere { display: flex; gap: .8rem; align-items: center; justify-content: space-between; text-align: left; padding: .6rem .8rem; color: #fff; font-size: .95rem; }
+
+.pastille-importe { background: #e3ecf8; color: #1d4f91; }
+.pastille-averifier { background: #fdecc8; color: #8a5300; font-weight: 600; }
+.pastille-verifie { background: #dff1e0; color: #1e6b2a; }
+.statut-import { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; margin: 0 0 .8rem; }
+.ligne-chant .infos .pastille, .ligne-chant .infos .btn { margin-left: .4rem; }
+.barre-selection { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; margin: .4rem 0 .6rem; }
+.case-selection { display: inline-flex; align-items: center; gap: .4rem; font-weight: 600; }
+.case-ligne { width: 1.1rem; height: 1.1rem; flex: none; }

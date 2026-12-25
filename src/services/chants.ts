@@ -5,7 +5,7 @@ import type { ChantInputT } from '../schemas';
 const cleDe = (p: { id: number; type: string; numero: number | null }) =>
   p.type === 'refrain' ? 'refrain' : p.type === 'couplet' ? `c${p.numero}` : `a${p.id}`;
 
-export async function listerChants(opts: { q?: string; section?: number; limite?: number } = {}) {
+export async function listerChants(opts: { q?: string; section?: number; statut?: 'importe' | 'a_verifier'; limite?: number } = {}) {
   const params: unknown[] = [];
   const conditions: string[] = [];
   if (opts.q?.trim()) {
@@ -18,9 +18,11 @@ export async function listerChants(opts: { q?: string; section?: number; limite?
       `EXISTS (SELECT 1 FROM chant_section_habituelle h WHERE h.chant_id = c.id AND h.section_id = $${params.length})`,
     );
   }
+  if (opts.statut === 'importe') conditions.push('c.importe');
+  if (opts.statut === 'a_verifier') conditions.push('c.a_verifier');
   params.push(opts.limite ?? 200);
   const { rows } = await pool.query(
-    `SELECT c.id, c.titre, c.auteur, c.url_ecoute, c.url_partition,
+    `SELECT c.id, c.titre, c.auteur, c.url_ecoute, c.url_partition, c.importe, c.a_verifier,
             COALESCE((SELECT array_agg(h.section_id ORDER BY h.section_id)
                         FROM chant_section_habituelle h WHERE h.chant_id = c.id), '{}') AS sections_habituelles
        FROM chant c
@@ -33,7 +35,7 @@ export async function listerChants(opts: { q?: string; section?: number; limite?
 }
 
 export async function lireChant(id: number, db: Db = pool) {
-  const c = await db.query('SELECT id, titre, auteur, notes, url_ecoute, url_partition FROM chant WHERE id = $1', [id]);
+  const c = await db.query('SELECT id, titre, auteur, notes, url_ecoute, url_partition, importe, a_verifier FROM chant WHERE id = $1', [id]);
   const chant = c.rows[0];
   if (!chant) return null;
   // Requêtes en série : un client de transaction n'accepte pas les requêtes parallèles
@@ -73,12 +75,14 @@ async function ecrireContenu(db: Db, chantId: number, input: ChantInputT) {
 
 export async function creerChant(input: ChantInputT) {
   return tx(async (c) => {
-    const r = await c.query('INSERT INTO chant (titre, auteur, notes, url_ecoute, url_partition) VALUES ($1,$2,$3,$4,$5) RETURNING id', [
+    const r = await c.query('INSERT INTO chant (titre, auteur, notes, url_ecoute, url_partition, importe, a_verifier) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [
       input.titre,
       input.auteur ?? null,
       input.notes ?? null,
       input.url_ecoute ?? null,
       input.url_partition ?? null,
+      input.importe ?? false,
+      input.importe ? (input.a_verifier ?? false) : false,
     ]);
     const id: number = r.rows[0].id;
     await ecrireContenu(c, id, input);
@@ -127,4 +131,26 @@ export async function supprimerChant(id: number, force: boolean) {
   const r = await pool.query('DELETE FROM chant WHERE id = $1', [id]);
   if (!r.rowCount) throw introuvable('Chant');
   return { supprime: true, sections_videes: utilisations.length };
+}
+
+export async function marquerVerifie(id: number, aVerifier: boolean) {
+  const r = await pool.query('UPDATE chant SET a_verifier = $2 WHERE id = $1', [id, aVerifier]);
+  if (!r.rowCount) throw introuvable('Chant');
+  return lireChant(id);
+}
+
+/** Suppression en lot : des chants précis, ou tous. Refus (409) si certains sont utilisés, sauf force. */
+export async function supprimerChants(opts: { ids?: number[]; tous?: boolean; force?: boolean }) {
+  if (!opts.tous && !opts.ids?.length) throw new HttpError(400, 'Aucun chant désigné');
+  const filtre = opts.tous ? '' : 'WHERE id = ANY($1)';
+  const params = opts.tous ? [] : [opts.ids];
+  const utilises = await pool.query(
+    `SELECT count(*)::int AS n FROM chant c ${opts.tous ? 'WHERE' : 'WHERE c.id = ANY($1) AND'}
+       EXISTS (SELECT 1 FROM messe_section s WHERE s.chant_id = c.id OR s.chant_diapos_id = c.id)`,
+    params,
+  );
+  const nUtilises: number = utilises.rows[0].n;
+  if (nUtilises && !opts.force) throw new HttpError(409, 'Certains chants sont utilisés dans des messes', { chants_utilises: nUtilises });
+  const r = await pool.query(`DELETE FROM chant ${filtre}`, params);
+  return { supprimes: r.rowCount ?? 0, utilises: nUtilises };
 }

@@ -67,7 +67,9 @@ CREATE TABLE chant (
     auteur  TEXT,                   -- idem
     notes   TEXT,
     url_ecoute    TEXT,             -- lien vers le chant (YouTube, Spotify…)
-    url_partition TEXT              -- lien vers la partition (souvent un PDF)
+    url_partition TEXT,             -- lien vers la partition (souvent un PDF)
+    importe       BOOLEAN NOT NULL DEFAULT FALSE,  -- créé par l'import en lot
+    a_verifier    BOOLEAN NOT NULL DEFAULT FALSE   -- importé avec une remarque : à contrôler
 );
 CREATE INDEX chant_titre_idx ON chant (lower(titre));
 

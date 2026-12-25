@@ -105,6 +105,9 @@ export class ApiService {
   modifierMesse(id: number, m: { titre: string; date_messe: string; preambule: string | null }) {
     return this.appel(firstValueFrom(this.http.put<Messe>(`/api/messes/${id}`, m)));
   }
+  supprimerMessesEnLot(opts: { ids?: number[]; tous?: boolean }) {
+    return this.appel(firstValueFrom(this.http.post<{ supprimees: number }>('/api/messes/suppression', opts)));
+  }
   supprimerMesse(id: number) {
     return this.appel(firstValueFrom(this.http.delete<void>(`/api/messes/${id}`)));
   }
@@ -127,11 +130,12 @@ export class ApiService {
   }
 
   // ---------- Chants ----------
-  chercherChants(opts: { q?: string; section?: number; limite?: number } = {}) {
+  chercherChants(opts: { q?: string; section?: number; limite?: number; statut?: 'importe' | 'a_verifier' } = {}) {
     const params: Record<string, string> = {};
     if (opts.q) params['q'] = opts.q;
     if (opts.section) params['section'] = String(opts.section);
     if (opts.limite) params['limite'] = String(opts.limite);
+    if (opts.statut) params['statut'] = opts.statut;
     return this.appel(firstValueFrom(this.http.get<ChantResume[]>('/api/chants', { params })));
   }
 
@@ -143,6 +147,13 @@ export class ApiService {
   }
   modifierChant(id: number, c: Chant) {
     return this.appel(firstValueFrom(this.http.put<Chant>(`/api/chants/${id}`, c)));
+  }
+  marquerChantVerifie(id: number, a_verifier: boolean) {
+    return this.appel(firstValueFrom(this.http.patch<{ a_verifier: boolean }>(`/api/chants/${id}/verification`, { a_verifier })));
+  }
+  /** Sans force : erreur 409 (avec `chants_utilises`) si des chants sont utilisés dans des messes. */
+  supprimerChantsEnLot(opts: { ids?: number[]; tous?: boolean; force?: boolean }) {
+    return this.appel(firstValueFrom(this.http.post<{ supprimes: number }>('/api/chants/suppression', opts)));
   }
   /** Sans force : erreur 409 (avec la liste des messes concernées) si le chant est utilisé. */
   supprimerChant(id: number, force = false) {

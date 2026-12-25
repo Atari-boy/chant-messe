@@ -46,6 +46,8 @@ export interface ChantResume {
   url_ecoute?: string | null;
   url_partition?: string | null;
   sections_habituelles: number[];
+  importe?: boolean;
+  a_verifier?: boolean;
 }
 
 export type TypeDocument = 'feuille' | 'diapos';
@@ -84,6 +86,8 @@ export interface Chant {
   parties: PartieChant[];
   sequence: string[]; // clés des parties, dans l'ordre de chant
   sections_habituelles: number[];
+  importe?: boolean;
+  a_verifier?: boolean;
 }
 
 export interface UtilisationChant {

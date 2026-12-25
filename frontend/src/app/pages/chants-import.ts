@@ -248,6 +248,8 @@ export class ChantsImport implements OnInit {
           parties: l.chant.parties,
           sequence: l.chant.sequence,
           sections_habituelles: idsSections(l.chant.sections, this.modeles),
+          importe: true,
+          a_verifier: l.chant.avertissements.length > 0,
         });
         this.titresExistants.update((s) => new Set(s).add(cleTitre(l.titre)));
         this.maj(l, { etat: 'ok', retenu: false, message: '' });

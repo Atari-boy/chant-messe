@@ -1,8 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { ChantInput, IdParam } from '../schemas';
+import { ChantInput, IdParam, Suppression } from '../schemas';
 import { introuvable } from '../errors';
-import { creerChant, lireChant, listerChants, modifierChant, supprimerChant, utilisationsChant } from '../services/chants';
+import { creerChant, lireChant, listerChants, marquerVerifie, modifierChant, supprimerChant, supprimerChants, utilisationsChant } from '../services/chants';
 
 export async function chantsRoutes(app: FastifyInstance) {
   app.get('/api/chants', async (req) => {
@@ -10,6 +10,7 @@ export async function chantsRoutes(app: FastifyInstance) {
       .object({
         q: z.string().optional(),
         section: z.coerce.number().int().positive().optional(),
+        statut: z.enum(['importe', 'a_verifier']).optional(),
         limite: z.coerce.number().int().min(1).max(1000).optional(),
       })
       .parse(req.query);
@@ -37,6 +38,14 @@ export async function chantsRoutes(app: FastifyInstance) {
     const { id } = IdParam.parse(req.params);
     return modifierChant(id, ChantInput.parse(req.body));
   });
+
+  app.patch('/api/chants/:id/verification', async (req) => {
+    const { id } = IdParam.parse(req.params);
+    const { a_verifier } = z.object({ a_verifier: z.boolean() }).parse(req.body);
+    return marquerVerifie(id, a_verifier);
+  });
+
+  app.post('/api/chants/suppression', async (req) => supprimerChants(Suppression.parse(req.body)));
 
   app.delete('/api/chants/:id', async (req) => {
     const { id } = IdParam.parse(req.params);

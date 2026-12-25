@@ -1,4 +1,4 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService } from '../api.service';
 import { Canevas, MesseResume } from '../models';
@@ -40,9 +40,15 @@ import { ajouterJours, dateLongue, prochainDimanche } from '../shared/dates';
     } @else if (messes().length === 0) {
       <p class="vide-liste carte">Aucune messe pour l'instant. Créez la première ci-dessus.</p>
     } @else {
+      <div class="barre-selection">
+        <label class="case-selection"><input type="checkbox" [checked]="toutCoche()" (change)="toutSelectionner($any($event.target).checked)" /> Tout sélectionner</label>
+        <button class="btn btn-danger btn-petit" type="button" [disabled]="selection().size === 0" (click)="supprimerSelection()">Supprimer la sélection ({{ selection().size }})</button>
+        <button class="btn btn-danger btn-petit" type="button" (click)="supprimerToutes()">Supprimer toutes les messes…</button>
+      </div>
       <ul class="liste-messes">
         @for (m of messes(); track m.id) {
           <li class="carte ligne-messe">
+            <input type="checkbox" class="case-ligne" [checked]="selection().has(m.id)" (change)="basculer(m.id)" [attr.aria-label]="'Sélectionner ' + m.titre" />
             <a class="titre" [routerLink]="['/messes', m.id]">
               <strong>{{ m.titre }}</strong><br />
               <span class="date">{{ dateLongue(m.date_messe) }}</span>
@@ -81,6 +87,8 @@ export class MessesListe implements OnInit {
   protected readonly erreur = signal('');
   protected readonly dateParDefaut = prochainDimanche();
   protected readonly dateLongue = dateLongue;
+  protected readonly selection = signal<ReadonlySet<number>>(new Set());
+  protected readonly toutCoche = computed(() => this.messes().length > 0 && this.messes().every((m) => this.selection().has(m.id)));
   protected readonly duplication = signal<{ id: number; titre: string; date: string } | null>(null);
 
   async ngOnInit() {
@@ -132,6 +140,36 @@ export class MessesListe implements OnInit {
       this.erreur.set((e as Error).message);
     } finally {
       this.occupe.set(false);
+    }
+  }
+
+  protected basculer(id: number) {
+    const n = new Set(this.selection());
+    if (!n.delete(id)) n.add(id);
+    this.selection.set(n);
+  }
+
+  protected toutSelectionner(coche: boolean) {
+    this.selection.set(coche ? new Set(this.messes().map((m) => m.id)) : new Set());
+  }
+
+  protected supprimerSelection() {
+    const ids = [...this.selection()];
+    return this.supprimerLot({ ids }, `Supprimer définitivement les ${ids.length} messe(s) sélectionnée(s) ?`);
+  }
+
+  protected supprimerToutes() {
+    return this.supprimerLot({ tous: true }, `Supprimer définitivement TOUTES les messes (${this.messes().length}) ?`);
+  }
+
+  private async supprimerLot(opts: { ids?: number[]; tous?: boolean }, question: string) {
+    if (!confirm(question + '\nLes brouillons et PDF générés seront supprimés aussi. Cette action est irréversible.')) return;
+    try {
+      await this.api.supprimerMessesEnLot(opts);
+      this.selection.set(new Set());
+      await this.recharger();
+    } catch (e) {
+      this.erreur.set((e as Error).message);
     }
   }
 

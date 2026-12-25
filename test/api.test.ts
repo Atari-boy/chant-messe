@@ -475,3 +475,54 @@ test('Notre Père et Credo : versions imposées à la création d\'une messe', o
   const m2 = (await app.inject({ method: 'GET', url: `/api/messes/${lot[0].id}` })).json();
   assert.equal(m2.sections.find((s: { nom: string }) => s.nom === 'Credo').chant_diapos_id, credo.id);
 });
+
+test('Alléluia (feuille de chant) par défaut à la création d\'une messe', options, async () => {
+  const a = (await app.inject({ method: 'POST', url: '/api/chants', payload: { ...chantExemple, titre: 'Alléluia (feuille de chant)' } })).json();
+  const m = (await app.inject({ method: 'POST', url: '/api/messes', payload: { titre: 'Alléluia', date_messe: '2027-05-02' } })).json();
+  const s = m.sections.find((x: { nom: string }) => x.nom === 'Alléluia');
+  assert.equal(s.chant_id, a.id);
+  assert.equal(s.chant_diapos_id, null);
+});
+
+test('chants importés : marqueurs importé / à vérifier', options, async () => {
+  const c = (await app.inject({ method: 'POST', url: '/api/chants', payload: { ...chantExemple, titre: 'Importé douteux', importe: true, a_verifier: true } })).json();
+  assert.equal(c.importe, true);
+  assert.equal(c.a_verifier, true);
+  const manuel = (await app.inject({ method: 'POST', url: '/api/chants', payload: { ...chantExemple, titre: 'Fait main', a_verifier: true } })).json();
+  assert.equal(manuel.importe, false);
+  assert.equal(manuel.a_verifier, false); // sans import, pas de marqueur
+  const liste = (await app.inject({ method: 'GET', url: '/api/chants?statut=a_verifier' })).json();
+  assert.ok(liste.some((x: { id: number }) => x.id === c.id));
+  assert.ok(!liste.some((x: { id: number }) => x.id === manuel.id));
+  const ok = await app.inject({ method: 'PATCH', url: `/api/chants/${c.id}/verification`, payload: { a_verifier: false } });
+  assert.equal(ok.json().a_verifier, false);
+  assert.equal(ok.json().importe, true);
+  // une modification ordinaire (éditeur) ne perd pas le marqueur « importé »
+  const maj = await app.inject({ method: 'PUT', url: `/api/chants/${c.id}`, payload: { ...chantExemple, titre: 'Importé corrigé' } });
+  assert.equal(maj.json().importe, true);
+  assert.equal((await app.inject({ method: 'PATCH', url: '/api/chants/999999/verification', payload: { a_verifier: true } })).statusCode, 404);
+});
+
+test('suppression en lot de messes et de chants', options, async () => {
+  const mk = async (t: string) => (await app.inject({ method: 'POST', url: '/api/messes', payload: { titre: t, date_messe: '2027-06-06' } })).json();
+  const [a, b, c] = [await mk('A'), await mk('B'), await mk('C')];
+  const r = await app.inject({ method: 'POST', url: '/api/messes/suppression', payload: { ids: [a.id, b.id] } });
+  assert.equal(r.json().supprimees, 2);
+  assert.equal((await app.inject({ method: 'GET', url: `/api/messes/${c.id}` })).statusCode, 200);
+  assert.equal((await app.inject({ method: 'POST', url: '/api/messes/suppression', payload: {} })).statusCode, 400);
+
+  const ch = (await app.inject({ method: 'POST', url: '/api/chants', payload: { ...chantExemple, titre: 'Utilisé en lot' } })).json();
+  const sec = c.sections[0];
+  await app.inject({ method: 'PATCH', url: `/api/messes/${c.id}/sections/${sec.id}`, payload: { chant_id: ch.id } });
+  const refus = await app.inject({ method: 'POST', url: '/api/chants/suppression', payload: { ids: [ch.id] } });
+  assert.equal(refus.statusCode, 409);
+  const force = await app.inject({ method: 'POST', url: '/api/chants/suppression', payload: { ids: [ch.id], force: true } });
+  assert.equal(force.json().supprimes, 1);
+  // tout supprimer
+  const tout = await app.inject({ method: 'POST', url: '/api/messes/suppression', payload: { tous: true } });
+  assert.ok(tout.json().supprimees >= 1);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/messes' })).json().length, 0);
+  const touts = await app.inject({ method: 'POST', url: '/api/chants/suppression', payload: { tous: true, force: true } });
+  assert.ok(touts.json().supprimes >= 1);
+  assert.equal((await app.inject({ method: 'GET', url: '/api/chants' })).json().length, 0);
+});

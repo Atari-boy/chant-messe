@@ -9,6 +9,19 @@
     </span>
   </div>
 
+  @if (id && importe()) {
+    <p class="statut-import">
+      <span class="pastille pastille-importe">Importé</span>
+      @if (aVerifier()) {
+        <span class="pastille pastille-averifier">Non vérifié</span>
+        <button class="btn btn-petit" type="button" (click)="basculerVerification()">Marquer comme vérifié</button>
+      } @else {
+        <span class="pastille pastille-verifie">Vérifié</span>
+        <button class="btn btn-petit" type="button" (click)="basculerVerification()">Remettre en « Non vérifié »</button>
+      }
+    </p>
+  }
+
   @if (erreur()) {
     <p class="alerte alerte-erreur" role="alert">{{ erreur() }}</p>
   }

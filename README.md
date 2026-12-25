@@ -195,3 +195,10 @@ ALTER TABLE messe_feuille_bloc ADD COLUMN IF NOT EXISTS style TEXT NOT NULL DEFA
 ALTER TABLE messe_diapo DROP CONSTRAINT IF EXISTS messe_diapo_check;
 ALTER TABLE messe_diapo ADD CONSTRAINT messe_diapo_check CHECK (type IN ('vide','image') OR texte IS NOT NULL);
 ```
+
+## Suppression en lot, chants importés, couplets
+
+- **Messes** et **Chants** : cases à cocher, « Tout sélectionner », « Supprimer la sélection » et « Supprimer toutes/tous… » (confirmation ; pour les chants utilisés dans des messes, seconde confirmation : les sections concernées sont vidées).
+- **Chants importés** : badge « Importé » ; « Non vérifié » si l'import a produit un avertissement (ceux du journal). Filtre « Statut » dans la liste ; bouton « Marquer comme vérifié » (liste et éditeur, qui permet aussi de revenir à « Non vérifié »). Les chants créés à la main n'ont aucun badge.
+- **Couplets à chanter** (tableau mensuel ou champ « Couplets » d'une section) : c'est une liste — « 1-3 » = couplets 1 et 3, « 1-2-3-4 » = 1, 2, 3 et 4, « 6-7 » = 6 et 7. Le refrain est répété après chaque couplet gardé, sans s'empiler quand des couplets sont sautés.
+- Création d'une messe : « Alléluia (feuille de chant) » est choisi par défaut pour la feuille de chant (section vide uniquement).

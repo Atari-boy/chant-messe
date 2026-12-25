@@ -58,6 +58,8 @@ export class ChantEditeur implements OnInit {
     }
     return liste;
   });
+  protected readonly importe = signal(false);
+  protected readonly aVerifier = signal(false);
   protected readonly peutEnregistrer = computed(() => this.problemes().length === 0 && !this.occupe());
 
   async ngOnInit() {
@@ -73,6 +75,8 @@ export class ChantEditeur implements OnInit {
         this.parties.set(c.parties);
         this.sequence.set(c.sequence);
         this.sectionsHab.set(c.sections_habituelles);
+        this.importe.set(!!c.importe);
+        this.aVerifier.set(!!c.a_verifier);
       }
     } catch (e) {
       this.erreur.set((e as Error).message);
@@ -202,6 +206,16 @@ export class ChantEditeur implements OnInit {
       this.erreur.set((e as Error).message);
     } finally {
       this.occupe.set(false);
+    }
+  }
+
+  protected async basculerVerification() {
+    if (!this.id) return;
+    try {
+      const r = await this.api.marquerChantVerifie(this.id, !this.aVerifier());
+      this.aVerifier.set(r.a_verifier);
+    } catch (e) {
+      this.erreur.set((e as Error).message);
     }
   }
 

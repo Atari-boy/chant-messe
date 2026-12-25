@@ -33,6 +33,12 @@ const lien = z
   .transform((v) => v || null)
   .refine((v) => v === null || /^https?:\/\/\S+$/i.test(v), 'Le lien doit commencer par http:// ou https://');
 
+export const Suppression = z.object({
+  ids: z.array(z.number().int().positive()).max(5000).optional(),
+  tous: z.boolean().optional(),
+  force: z.boolean().optional(),
+});
+
 export const ChantInput = z
   .object({
     titre: z.string().trim().min(1),
@@ -43,6 +49,8 @@ export const ChantInput = z
     parties: z.array(PartieInput).min(1),
     sequence: z.array(z.string()).min(1),
     sections_habituelles: z.array(z.number().int().positive()).default([]),
+    importe: z.boolean().optional(), // création seulement (import en lot)
+    a_verifier: z.boolean().optional(), // création seulement
   })
   .superRefine((c, ctx) => {
     const cles = new Set<string>();

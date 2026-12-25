@@ -88,10 +88,11 @@ async function insererMesse(c: Db, input: NouvelleMesse): Promise<number> {
 
 const normeTitre = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
-/** Chants imposés : Notre Père et Credo ont toujours la même version (feuille de chant / diaporama). */
+/** Chants imposés par défaut : Notre Père, Credo et Alléluia ont leur version « feuille de chant » (et celle du diaporama). */
 const CHANTS_FIXES = [
   { section: 'notre pere', feuille: 'notre pere (feuille de chant)', diapos: 'notre pere' },
   { section: 'credo', feuille: 'credo (feuille de chant)', diapos: 'credo' },
+  { section: 'alleluia', feuille: 'alleluia (feuille de chant)', diapos: null },
 ];
 
 async function appliquerChantsFixes(c: Db, messeId: number) {
@@ -102,7 +103,7 @@ async function appliquerChantsFixes(c: Db, messeId: number) {
     const sec = secs.find((s) => normeTitre(s.nom) === f.section);
     const feuille = trouver(f.feuille);
     if (!sec || !feuille) continue;
-    await c.query('UPDATE messe_section SET chant_id = $2, chant_diapos_id = $3 WHERE id = $1', [sec.id, feuille, trouver(f.diapos)]);
+    await c.query('UPDATE messe_section SET chant_id = $2, chant_diapos_id = $3 WHERE id = $1', [sec.id, feuille, f.diapos ? trouver(f.diapos) : null]);
   }
 }
 
@@ -180,6 +181,12 @@ export async function modifierMesse(
 export async function supprimerMesse(id: number) {
   const r = await pool.query('DELETE FROM messe WHERE id = $1', [id]);
   if (!r.rowCount) throw introuvable('Messe');
+}
+
+export async function supprimerMesses(opts: { ids?: number[]; tous?: boolean }) {
+  if (!opts.tous && !opts.ids?.length) throw new HttpError(400, 'Aucune messe désignée');
+  const r = opts.tous ? await pool.query('DELETE FROM messe') : await pool.query('DELETE FROM messe WHERE id = ANY($1)', [opts.ids]);
+  return { supprimees: r.rowCount ?? 0 };
 }
 
 async function verifierMesse(c: Db, id: number) {
