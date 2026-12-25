@@ -231,6 +231,10 @@ export class ApiService {
   enregistrerBrouillonDiapos(messeId: number, diapos: DiapoBrouillon[]) {
     return this.appel(firstValueFrom(this.http.put<{ diapos: DiapoBrouillon[] }>(`/api/messes/${messeId}/diapos/brouillon`, { diapos })));
   }
+  /** Tableau mensuel (PDF) des messes données. */
+  telechargerTableauMensuel(ids: number[]) {
+    return this.appel(firstValueFrom(this.http.post('/api/messes/tableau.pdf', { ids }, { responseType: 'blob' })));
+  }
   telechargerPdf(messeId: number, type: TypeDocument) {
     const chemin = type === 'feuille' ? 'feuille.pdf' : 'diapos.pdf';
     return this.appel(firstValueFrom(this.http.get(`/api/messes/${messeId}/${chemin}`, { responseType: 'blob' })));

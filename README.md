@@ -202,3 +202,7 @@ ALTER TABLE messe_diapo ADD CONSTRAINT messe_diapo_check CHECK (type IN ('vide',
 - **Chants importés** : les avertissements du journal sont aussi copiés dans les « Notes » du chant à l’import ; badge « Importé » ; « Non vérifié » si l'import a produit un avertissement (ceux du journal). Filtre « Statut » dans la liste ; bouton « Marquer comme vérifié » (liste et éditeur, qui permet aussi de revenir à « Non vérifié »). Les chants créés à la main n'ont aucun badge.
 - **Couplets à chanter** (tableau mensuel ou champ « Couplets » d'une section) : c'est une liste — « 1-3 » = couplets 1 et 3, « 1-2-3-4 » = 1, 2, 3 et 4, « 6-7 » = 6 et 7. Le refrain est répété après chaque couplet gardé, sans s'empiler quand des couplets sont sautés.
 - Création d'une messe : « Alléluia (feuille de chant) » est choisi par défaut pour la feuille de chant (section vide uniquement).
+
+## Tableau mensuel (export PDF)
+
+Dans « Messes », cochez les messes voulues puis « Générer le tableau mensuel (PDF) » : A4 paysage, une ligne par messe (date, titre, colonnes Ouverture / Psaume / Prière universelle / Offertoire / Communion / Envoi, couplets sous le chant, texte libre pour Psaume et prières universelles). Kyrie, Gloria, Alléluia, Sanctus, Anamnèse et Agnus Dei vont en en-tête (chant le plus fréquent) ; une messe qui s'en écarte l'indique en rouge dans sa première case. L'année liturgique (A/B/C) est calculée depuis la première messe (bascule au premier dimanche de l'Avent). API : `POST /api/messes/tableau.pdf` `{ids:[…]}`.

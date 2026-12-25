@@ -526,3 +526,17 @@ test('suppression en lot de messes et de chants', options, async () => {
   assert.ok(touts.json().supprimes >= 1);
   assert.equal((await app.inject({ method: 'GET', url: '/api/chants' })).json().length, 0);
 });
+
+test('tableau mensuel PDF des messes choisies', options, async () => {
+  const a = (await app.inject({ method: 'POST', url: '/api/messes', payload: { titre: 'Tab A', date_messe: '2027-06-06' } })).json();
+  const b = (await app.inject({ method: 'POST', url: '/api/messes', payload: { titre: 'Tab B', date_messe: '2027-06-13' } })).json();
+  const r = await app.inject({ method: 'POST', url: '/api/messes/tableau.pdf', payload: { ids: [b.id, a.id] } });
+  assert.equal(r.statusCode, 200);
+  assert.match(String(r.headers['content-type']), /application\/pdf/);
+  assert.equal(r.rawPayload.subarray(0, 5).toString('latin1'), '%PDF-');
+  assert.match(String(r.headers['content-disposition']), /Chants%20Juin%202027/);
+  const vide = await app.inject({ method: 'POST', url: '/api/messes/tableau.pdf', payload: { ids: [] } });
+  assert.equal(vide.statusCode, 400);
+  const inconnu = await app.inject({ method: 'POST', url: '/api/messes/tableau.pdf', payload: { ids: [99999999] } });
+  assert.equal(inconnu.statusCode, 404);
+});

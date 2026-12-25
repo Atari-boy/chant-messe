@@ -42,6 +42,7 @@ import { ajouterJours, dateLongue, prochainDimanche } from '../shared/dates';
     } @else {
       <div class="barre-selection">
         <label class="case-selection"><input type="checkbox" [checked]="toutCoche()" (change)="toutSelectionner($any($event.target).checked)" /> Tout sélectionner</label>
+        <button class="btn btn-primaire btn-petit" type="button" [disabled]="selection().size === 0 || occupe()" (click)="genererTableau()">Générer le tableau mensuel (PDF)</button>
         <button class="btn btn-danger btn-petit" type="button" [disabled]="selection().size === 0" (click)="supprimerSelection()">Supprimer la sélection ({{ selection().size }})</button>
         <button class="btn btn-danger btn-petit" type="button" (click)="supprimerToutes()">Supprimer toutes les messes…</button>
       </div>
@@ -151,6 +152,27 @@ export class MessesListe implements OnInit {
 
   protected toutSelectionner(coche: boolean) {
     this.selection.set(coche ? new Set(this.messes().map((m) => m.id)) : new Set());
+  }
+
+  protected async genererTableau() {
+    const messes = this.messes().filter((m) => this.selection().has(m.id));
+    if (!messes.length) return;
+    this.occupe.set(true);
+    try {
+      const blob = await this.api.telechargerTableauMensuel(messes.map((m) => m.id));
+      const mois = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre'];
+      const d = messes.map((m) => m.date_messe).sort()[0]!;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Chants ${mois[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}.pdf`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (e) {
+      this.erreur.set((e as Error).message);
+    } finally {
+      this.occupe.set(false);
+    }
   }
 
   protected supprimerSelection() {

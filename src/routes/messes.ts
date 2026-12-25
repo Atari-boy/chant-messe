@@ -1,4 +1,8 @@
 import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { construireTableau } from '../domain/tableau-mensuel';
+import { genererTableauPdf } from '../pdf/tableau';
+import { enteteFichier } from './feuille';
 import { IdParam, IdSectionParam, MesseCreation, MesseDuplication, MesseInput, MessesLot, Suppression, OrdreSections, SectionCreation, SectionModif } from '../schemas';
 import { introuvable } from '../errors';
 import {
@@ -18,6 +22,23 @@ import {
 } from '../services/messes';
 
 export async function messesRoutes(app: FastifyInstance) {
+  // Tableau mensuel (PDF) des messes choisies — l'inverse de l'import d'un tableau
+  app.post('/api/messes/tableau.pdf', async (req, reply) => {
+    const { ids } = z.object({ ids: z.array(z.number().int().positive()).min(1).max(60) }).parse(req.body);
+    const messes = [];
+    for (const id of new Set(ids)) {
+      const m = await lireMesse(id);
+      if (!m) throw introuvable('Messe');
+      messes.push(m);
+    }
+    const t = construireTableau(messes);
+    const pdf = await genererTableauPdf(t);
+    return reply
+      .header('Content-Type', 'application/pdf')
+      .header('Content-Disposition', enteteFichier(t.titre.replace('Chants des week-ends de ', 'Chants ')))
+      .send(pdf);
+  });
+
   app.get('/api/sections-modele', async () => listerSectionsModele());
 
   app.get('/api/messes', async () => listerMesses());
