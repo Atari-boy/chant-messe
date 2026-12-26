@@ -1,5 +1,6 @@
 import { pool, tx, type Db } from '../db';
 import { HttpError, introuvable } from '../errors';
+import { sectionsRetouchees } from './brouillon';
 
 export async function listerSectionsModele() {
   const { rows } = await pool.query('SELECT id, ordre, nom, etiquette_simple, afficher_diapos_defaut FROM section_modele ORDER BY ordre');
@@ -27,14 +28,18 @@ export async function lireMesse(id: number, db: Db = pool) {
     `SELECT s.id, s.position, s.nom, s.section_modele_id, s.chant_id, c.titre AS chant_titre,
             c.url_ecoute AS chant_url_ecoute, c.url_partition AS chant_url_partition,
             s.chant_diapos_id, cd.titre AS chant_diapos_titre,
-            s.texte_libre, s.texte_diapos, s.afficher_diapos, s.couplets
+            s.texte_libre, s.texte_diapos, s.afficher_diapos, s.couplets, s.utiliser_texte
        FROM messe_section s
        LEFT JOIN chant c ON c.id = s.chant_id
        LEFT JOIN chant cd ON cd.id = s.chant_diapos_id
       WHERE s.messe_id = $1 ORDER BY s.position`,
     [id],
   );
-  return { ...m.rows[0], sections: s.rows };
+  const retouchees = await sectionsRetouchees(id, s.rows, db);
+  return {
+    ...m.rows[0],
+    sections: s.rows.map((x: { id: number }) => ({ ...x, retouche_feuille: retouchees.feuille.has(x.id), retouche_diapos: retouchees.diapos.has(x.id) })),
+  };
 }
 
 interface NouvelleMesse {
@@ -157,8 +162,8 @@ export async function dupliquerMesse(sourceId: number, input: { titre: string; d
     const r = await c.query('INSERT INTO messe (titre, date_messe) VALUES ($1,$2) RETURNING id', [input.titre, input.date_messe]);
     const id: number = r.rows[0].id;
     await c.query(
-      `INSERT INTO messe_section (messe_id, position, nom, section_modele_id, chant_id, chant_diapos_id, texte_libre, texte_diapos, afficher_diapos, couplets)
-       SELECT $1, position, nom, section_modele_id, chant_id, chant_diapos_id, texte_libre, texte_diapos, afficher_diapos, couplets
+      `INSERT INTO messe_section (messe_id, position, nom, section_modele_id, chant_id, chant_diapos_id, texte_libre, texte_diapos, afficher_diapos, couplets, utiliser_texte)
+       SELECT $1, position, nom, section_modele_id, chant_id, chant_diapos_id, texte_libre, texte_diapos, afficher_diapos, couplets, utiliser_texte
          FROM messe_section WHERE messe_id = $2 ORDER BY position`,
       [id, sourceId],
     );
@@ -276,11 +281,9 @@ export async function modifierSection(
     texte_diapos?: string | null;
     afficher_diapos?: boolean;
     couplets?: string | null;
+    utiliser_texte?: boolean | null;
   },
 ) {
-  if (patch.chant_id && patch.texte_libre?.trim()) {
-    throw new HttpError(400, 'Une section contient un chant OU un texte libre, pas les deux');
-  }
   return tx(async (c) => {
     const cur = (
       await c.query('SELECT * FROM messe_section WHERE id = $1 AND messe_id = $2', [sectionId, messeId])
@@ -290,20 +293,15 @@ export async function modifierSection(
     let texteLibre: string | null = cur.texte_libre;
     let chantDiaposId: number | null = cur.chant_diapos_id;
     if (patch.chant_diapos_id !== undefined) chantDiaposId = patch.chant_diapos_id;
-    if (patch.chant_id !== undefined) {
-      chantId = patch.chant_id;
-      if (chantId) texteLibre = null; // choisir un chant remplace le texte libre
-    }
-    if (patch.texte_libre !== undefined) {
-      texteLibre = patch.texte_libre?.trim() ? patch.texte_libre : null;
-      if (texteLibre) chantId = null; // et inversement
-    }
+    // le chant et le texte libre sont conservés tous les deux ; `utiliser_texte` dit lequel sert à la génération
+    if (patch.chant_id !== undefined) chantId = patch.chant_id;
+    if (patch.texte_libre !== undefined) texteLibre = patch.texte_libre?.trim() ? patch.texte_libre : null;
     if (!chantId) chantDiaposId = null; // le chant du diaporama n'a de sens qu'avec un chant de feuille
     if (patch.chant_diapos_id && !chantId) {
       throw new HttpError(400, 'Un chant différent pour le diaporama suppose un chant pour la feuille de chant');
     }
     await c.query(
-      `UPDATE messe_section SET nom=$3, chant_id=$4, texte_libre=$5, texte_diapos=$6, afficher_diapos=$7, chant_diapos_id=$8, couplets=$9
+      `UPDATE messe_section SET nom=$3, chant_id=$4, texte_libre=$5, texte_diapos=$6, afficher_diapos=$7, chant_diapos_id=$8, couplets=$9, utiliser_texte=$10
         WHERE id=$1 AND messe_id=$2`,
       [
         sectionId,
@@ -315,6 +313,7 @@ export async function modifierSection(
         patch.afficher_diapos ?? cur.afficher_diapos,
         chantDiaposId,
         patch.couplets !== undefined ? patch.couplets : cur.couplets,
+        patch.utiliser_texte !== undefined ? patch.utiliser_texte : cur.utiliser_texte,
       ],
     );
     await toucher(c, messeId);

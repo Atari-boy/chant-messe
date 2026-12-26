@@ -65,6 +65,9 @@ interface Ligne {
         <button class="btn btn-primaire" type="button" (click)="importer()" [disabled]="enCours() || aImporter().length === 0">
           Importer {{ aImporter().length }} chant(s)
         </button>
+        @if (enCours()) {
+          <button class="btn btn-danger" type="button" (click)="annuler()" [disabled]="annulation()">Annuler l'importation</button>
+        }
       </div>
 
       @if (bilan()) {
@@ -126,6 +129,7 @@ export class ChantsImport implements OnInit {
   protected readonly erreur = signal('');
   protected readonly analyse = signal(false);
   protected readonly enCours = signal(false);
+  protected readonly annulation = signal(false);
   protected readonly bilan = signal('');
   private modeles: SectionModele[] = [];
   private readonly titresExistants = signal<Set<string>>(new Set());
@@ -232,14 +236,23 @@ export class ChantsImport implements OnInit {
     URL.revokeObjectURL(url);
   }
 
+  /** Demande l'annulation ; elle est effective après le chant en cours de création. */
+  protected annuler() {
+    if (!confirm("Annuler l'importation en cours ?\n\nL'importation en cours n'est PAS sauvegardée : les chants déjà créés pendant cette importation seront supprimés et il faudra recommencer l'importation depuis le début.")) return;
+    this.annulation.set(true);
+  }
+
   protected async importer() {
     this.enCours.set(true);
+    this.annulation.set(false);
     this.bilan.set('');
     let ok = 0;
     let ko = 0;
+    const crees: { ligne: Ligne; id: number }[] = [];
     for (const l of this.aImporter()) {
+      if (this.annulation()) break;
       try {
-        await this.api.creerChant({
+        const cree = await this.api.creerChant({
           titre: l.titre.trim(),
           auteur: null,
           notes: l.chant.avertissements.length ? 'Import — à vérifier :\n' + l.chant.avertissements.map((a) => `- ${a}`).join('\n') : null,
@@ -251,6 +264,7 @@ export class ChantsImport implements OnInit {
           importe: true,
           a_verifier: l.chant.avertissements.length > 0,
         });
+        if (cree.id != null) crees.push({ ligne: l, id: cree.id });
         this.titresExistants.update((s) => new Set(s).add(cleTitre(l.titre)));
         this.maj(l, { etat: 'ok', retenu: false, message: '' });
         ok++;
@@ -258,6 +272,20 @@ export class ChantsImport implements OnInit {
         this.maj(l, { etat: 'erreur', message: (e as Error).message });
         ko++;
       }
+    }
+    if (this.annulation()) {
+      try {
+        if (crees.length) await this.api.supprimerChantsEnLot({ ids: crees.map((c) => c.id), force: true });
+        const cles = new Set(crees.map((c) => cleTitre(c.ligne.titre)));
+        this.titresExistants.update((s) => new Set([...s].filter((t) => !cles.has(t))));
+        for (const c of crees) this.maj(c.ligne, { etat: 'a-faire', retenu: true, message: '' });
+        this.bilan.set(`Importation annulée : rien n'a été conservé (${crees.length} chant(s)\u00a0créé(s) puis supprimé(s)). Relancez l'importation pour recommencer.`);
+      } catch (e) {
+        this.bilan.set(`Importation annulée, mais la suppression des chants déjà créés a échoué (${(e as Error).message}). Vérifiez la liste des chants (filtre « Importés »).`);
+      }
+      this.annulation.set(false);
+      this.enCours.set(false);
+      return;
     }
     this.bilan.set(`${ok} chant(s) importé(s)${ko ? `, ${ko} en erreur (voir ci-dessous)` : ''}.`);
     this.enCours.set(false);

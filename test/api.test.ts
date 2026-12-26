@@ -540,3 +540,88 @@ test('tableau mensuel PDF des messes choisies', options, async () => {
   const inconnu = await app.inject({ method: 'POST', url: '/api/messes/tableau.pdf', payload: { ids: [99999999] } });
   assert.equal(inconnu.statusCode, 404);
 });
+
+test('chant / texte libre : les deux sont conservés, seul le choix final est généré', options, async () => {
+  const chant = (await app.inject({ method: 'POST', url: '/api/chants', payload: { titre: 'Chant bascule', parties: [{ cle: 'r', type: 'refrain', texte: 'TEXTECHANT' }], sequence: ['r'] } })).json();
+  const m = (await app.inject({ method: 'POST', url: '/api/messes', payload: { titre: 'Bascule', date_messe: '2027-07-04' } })).json();
+  const url = `/api/messes/${m.id}/sections/${m.sections[0].id}`;
+  const patch = async (payload: object) => (await app.inject({ method: 'PATCH', url, payload })).json();
+  let s = await patch({ chant_id: chant.id, utiliser_texte: false });
+  s = await patch({ texte_libre: 'MONTEXTELIBRE', utiliser_texte: true });
+  assert.equal(s.chant_id, chant.id); // le chant est conservé
+  assert.equal(s.texte_libre, 'MONTEXTELIBRE');
+  const texte = (await app.inject({ method: 'POST', url: `/api/messes/${m.id}/feuille/brouillon?force=true`, payload: {} })).json();
+  assert.ok(JSON.stringify(texte.blocs).includes('MONTEXTELIBRE'));
+  assert.ok(!JSON.stringify(texte.blocs).includes('TEXTECHANT'));
+  s = await patch({ utiliser_texte: false });
+  assert.equal(s.texte_libre, 'MONTEXTELIBRE'); // le texte est conservé aussi
+  const ch = (await app.inject({ method: 'POST', url: `/api/messes/${m.id}/feuille/brouillon?force=true`, payload: {} })).json();
+  assert.ok(JSON.stringify(ch.blocs).includes('TEXTECHANT'));
+  assert.ok(!JSON.stringify(ch.blocs).includes('MONTEXTELIBRE'));
+});
+
+test('sections retouchées : repérées par rapport à la génération, effacées à la régénération', options, async () => {
+  const chant = (await app.inject({ method: 'POST', url: '/api/chants', payload: { titre: 'Chant retouche', parties: [{ cle: 'r', type: 'refrain', texte: 'ORIGINAL' }], sequence: ['r'] } })).json();
+  const m = (await app.inject({ method: 'POST', url: '/api/messes', payload: { titre: 'Retouche', date_messe: '2027-07-11' } })).json();
+  const ouv = m.sections[0];
+  await app.inject({ method: 'PATCH', url: `/api/messes/${m.id}/sections/${ouv.id}`, payload: { chant_id: chant.id } });
+  await app.inject({ method: 'POST', url: `/api/messes/${m.id}/feuille/brouillon?force=true`, payload: {} });
+  await app.inject({ method: 'POST', url: `/api/messes/${m.id}/diapos/brouillon?force=true`, payload: {} });
+  const lire = async () => (await app.inject({ method: 'GET', url: `/api/messes/${m.id}` })).json().sections;
+  assert.ok((await lire()).every((s: { retouche_feuille: boolean; retouche_diapos: boolean }) => !s.retouche_feuille && !s.retouche_diapos));
+  // changer le chant après génération n'est pas une « retouche »
+  await app.inject({ method: 'PATCH', url: `/api/messes/${m.id}/sections/${ouv.id}`, payload: { couplets: null, texte_libre: 'x' } });
+  assert.ok((await lire()).every((s: { retouche_feuille: boolean }) => !s.retouche_feuille));
+  // retouche manuelle de la feuille
+  const blocs = (await app.inject({ method: 'GET', url: `/api/messes/${m.id}/feuille/brouillon` })).json().blocs;
+  blocs.forEach((b: { etiquette: string | null; texte: string }) => { if (b.etiquette?.startsWith('Ouverture')) b.texte = 'MODIFIE'; });
+  assert.equal((await app.inject({ method: 'PUT', url: `/api/messes/${m.id}/feuille/brouillon`, payload: { blocs } })).statusCode, 200);
+  let s = await lire();
+  assert.equal(s.find((x: { nom: string }) => x.nom === 'Ouverture').retouche_feuille, true);
+  assert.equal(s.filter((x: { retouche_feuille: boolean }) => x.retouche_feuille).length, 1);
+  // retouche du diaporama
+  const d = (await app.inject({ method: 'GET', url: `/api/messes/${m.id}/diapos/brouillon` })).json().diapos;
+  const i = d.findIndex((x: { texte: string | null }) => x.texte === 'ORIGINAL');
+  d[i].texte = 'DIAPO MODIFIEE';
+  await app.inject({ method: 'PUT', url: `/api/messes/${m.id}/diapos/brouillon`, payload: { diapos: d } });
+  s = await lire();
+  assert.equal(s.find((x: { nom: string }) => x.nom === 'Ouverture').retouche_diapos, true);
+  // régénérer remet à zéro
+  await app.inject({ method: 'POST', url: `/api/messes/${m.id}/feuille/brouillon?force=true`, payload: {} });
+  await app.inject({ method: 'POST', url: `/api/messes/${m.id}/diapos/brouillon?force=true`, payload: {} });
+  assert.ok((await lire()).every((x: { retouche_feuille: boolean; retouche_diapos: boolean }) => !x.retouche_feuille && !x.retouche_diapos));
+});
+
+test('chants : duplication, sauvegarde, restauration (fusion puis remplacement)', options, async () => {
+  const c = (await app.inject({ method: 'POST', url: '/api/chants', payload: { ...chantExemple, titre: 'Chant a sauvegarder' } })).json();
+  const copie = (await app.inject({ method: 'POST', url: `/api/chants/${c.id}/dupliquer` })).json();
+  assert.equal(copie.titre, 'Chant a sauvegarder (copie)');
+  assert.deepEqual(copie.sequence, c.sequence);
+  assert.deepEqual(copie.sections_habituelles, c.sections_habituelles);
+  const copie2 = (await app.inject({ method: 'POST', url: `/api/chants/${c.id}/dupliquer` })).json();
+  assert.equal(copie2.titre, 'Chant a sauvegarder (copie 2)');
+
+  const sauv = await app.inject({ method: 'POST', url: '/api/chants/sauvegarde', payload: { ids: [c.id, copie.id] } });
+  assert.equal(sauv.statusCode, 200);
+  assert.match(String(sauv.headers['content-disposition']), /attachment/);
+  const fichier = sauv.json();
+  assert.equal(fichier.nombre, 2);
+  assert.equal(typeof fichier.chants[0].sections_habituelles[0], 'string'); // noms de sections, pas des numéros
+
+  const mauvais = await app.inject({ method: 'POST', url: '/api/chants/restauration', payload: { mode: 'fusion', sauvegarde: { format: 'autre' } } });
+  assert.equal(mauvais.statusCode, 400);
+
+  // fusion : les chants déjà présents ne sont pas dupliqués
+  const f1 = (await app.inject({ method: 'POST', url: '/api/chants/restauration', payload: { mode: 'fusion', sauvegarde: fichier } })).json();
+  assert.equal(f1.ajoutes, 0);
+  assert.equal(f1.ignores.length, 2);
+  // le chant manquant est recréé
+  await app.inject({ method: 'DELETE', url: `/api/chants/${copie.id}` });
+  const f2 = (await app.inject({ method: 'POST', url: '/api/chants/restauration', payload: { mode: 'fusion', sauvegarde: fichier } })).json();
+  assert.equal(f2.ajoutes, 1);
+  // remplacement : la bibliothèque devient exactement la sauvegarde
+  const r = (await app.inject({ method: 'POST', url: '/api/chants/restauration', payload: { mode: 'remplacement', sauvegarde: fichier } })).json();
+  assert.equal(r.ajoutes, 2);
+  const liste = (await app.inject({ method: 'GET', url: '/api/chants?limite=1000' })).json();
+  assert.equal(liste.length, 2);
+});

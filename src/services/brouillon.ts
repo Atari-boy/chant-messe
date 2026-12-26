@@ -8,6 +8,7 @@ import {
   type SectionSource,
 } from '../domain/feuille';
 import { filtrerSequence, parserCouplets } from '../domain/couplets';
+import { sectionsRetoucheesDiapos, sectionsRetoucheesFeuille, type InstantaneDiapos } from '../domain/retouches';
 import { construireDiapos, type Diapo, type MesseDiaposSource, type OptionsDiapos } from '../domain/diapos';
 
 async function chargerSource(c: Db, messeId: number): Promise<MesseDiaposSource> {
@@ -21,7 +22,7 @@ async function chargerSource(c: Db, messeId: number): Promise<MesseDiaposSource>
 
   const secs = (
     await c.query(
-      `SELECT s.nom, s.chant_id, s.chant_diapos_id, s.texte_libre, s.texte_diapos, s.afficher_diapos, s.couplets,
+      `SELECT s.nom, s.chant_id, s.chant_diapos_id, s.texte_libre, s.texte_diapos, s.afficher_diapos, s.couplets, s.utiliser_texte, s.id,
               COALESCE(mo.etiquette_simple, FALSE) AS etiquette_simple
          FROM messe_section s LEFT JOIN section_modele mo ON mo.id = s.section_modele_id
         WHERE s.messe_id = $1 ORDER BY s.position`,
@@ -57,14 +58,17 @@ async function chargerSource(c: Db, messeId: number): Promise<MesseDiaposSource>
         const type = new Map(ch.parties.map((p) => [p.id, p]));
         return { ...ch, sequence: filtrerSequence(ch.sequence.map((id) => type.get(id)!), choisis).map((p) => p.id) };
       };
+      // choix final : texte (true), chant (false) ; NULL = ce qui est rempli (le chant l'emporte)
+      const chantPrevu: boolean = s.utiliser_texte === false || (s.utiliser_texte == null && !!s.chant_id);
       return {
+      id: s.id,
       nom: s.nom,
-      texteLibre: s.texte_libre,
-      texteDiapos: s.texte_diapos,
+      texteLibre: s.utiliser_texte === true ? s.texte_libre : s.utiliser_texte === false ? null : s.chant_id ? null : s.texte_libre,
+      texteDiapos: s.utiliser_texte === false ? null : s.texte_diapos,
       afficherDiapos: s.afficher_diapos,
       etiquetteSimple: s.etiquette_simple,
-      chant: filtre(s.chant_id ? (chants.get(s.chant_id) ?? null) : null),
-      chantDiapos: filtre(s.chant_diapos_id ? (chants.get(s.chant_diapos_id) ?? null) : null),
+      chant: filtre(chantPrevu && s.chant_id ? (chants.get(s.chant_id) ?? null) : null),
+      chantDiapos: filtre(chantPrevu && s.chant_diapos_id ? (chants.get(s.chant_diapos_id) ?? null) : null),
       };
     }),
   };
@@ -102,7 +106,7 @@ export async function genererBrouillonFeuille(messeId: number, force: boolean, o
     }
     const { blocs, avertissements } = construireFeuille(source, options);
     await ecrireBlocs(c, messeId, blocs);
-    await c.query('UPDATE messe SET brouillons_le = now(), modifie_le = now() WHERE id = $1', [messeId]);
+    await c.query('UPDATE messe SET brouillons_le = now(), modifie_le = now(), genere_feuille = $2 WHERE id = $1', [messeId, JSON.stringify(blocs)]);
     return { blocs, avertissements };
   });
 }
@@ -165,9 +169,9 @@ export async function genererBrouillonDiapos(messeId: number, force: boolean, op
         'Un brouillon existe déjà : le régénérer écrasera vos modifications manuelles (ajouter ?force=true)',
       );
     }
-    const { diapos, avertissements } = construireDiapos(source, options);
+    const { diapos, avertissements, groupes } = construireDiapos(source, options);
     await ecrireDiapos(c, messeId, diapos);
-    await c.query('UPDATE messe SET brouillons_le = now(), modifie_le = now() WHERE id = $1', [messeId]);
+    await c.query('UPDATE messe SET brouillons_le = now(), modifie_le = now(), genere_diapos = $2 WHERE id = $1', [messeId, JSON.stringify({ diapos, groupes })]);
     return { diapos, avertissements };
   });
 }
@@ -180,4 +184,23 @@ export async function remplacerBrouillonDiapos(messeId: number, diapos: Diapo[])
     // modifie_le n'est volontairement pas touché : une retouche du brouillon ne le rend pas « périmé »
     return lireBrouillonDiapos(messeId, c);
   });
+}
+
+/** Sections dont le brouillon (feuille / diaporama) a été retouché depuis sa génération. */
+export async function sectionsRetouchees(messeId: number, sections: { id: number; nom: string }[], db: Db = pool) {
+  const m = (await db.query('SELECT genere_feuille, genere_diapos FROM messe WHERE id = $1', [messeId])).rows[0];
+  const feuille = new Set<number>();
+  const diapos = new Set<number>();
+  if (m?.genere_feuille) {
+    const actuel = await lireBrouillonFeuille(messeId, db);
+    if (actuel.length) {
+      const noms = sectionsRetoucheesFeuille(sections.map((s) => s.nom), m.genere_feuille as Bloc[], actuel);
+      for (const s of sections) if (noms.has(s.nom)) feuille.add(s.id);
+    }
+  }
+  if (m?.genere_diapos) {
+    const actuel = await lireBrouillonDiapos(messeId, db);
+    if (actuel.length) for (const id of sectionsRetoucheesDiapos(m.genere_diapos as InstantaneDiapos, actuel)) diapos.add(id);
+  }
+  return { feuille, diapos };
 }

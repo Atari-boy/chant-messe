@@ -68,6 +68,9 @@
               <button class="poignee" type="button" cdkDragHandle aria-label="Glisser pour déplacer la section">⋮⋮</button>
               <span class="numero" aria-hidden="true">{{ i + 1 }}.</span>
               <input class="nom" [value]="s.nom" [attr.aria-label]="'Nom de la section ' + (i + 1)" (change)="renommer(s, val($event), $any($event.target))" />
+              @if (s.retouche_feuille || s.retouche_diapos) {
+                <span class="pastille pastille-retouche" [attr.title]="retoucheInfo(s)">Chant retouché</span>
+              }
               <div class="outils">
                 <button class="btn btn-petit" type="button" (click)="deplacer(i, -1)" [disabled]="i === 0" [attr.aria-label]="'Monter ' + s.nom">↑</button>
                 <button class="btn btn-petit" type="button" (click)="deplacer(i, 1)" [disabled]="i === sections().length - 1" [attr.aria-label]="'Descendre ' + s.nom">↓</button>

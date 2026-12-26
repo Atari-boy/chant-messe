@@ -20,6 +20,11 @@ export interface Section {
   texte_libre: string | null;
   texte_diapos: string | null;
   afficher_diapos: boolean;
+  couplets?: string | null;
+  /** Choix final : true = texte libre, false = chant, null = selon ce qui est rempli. */
+  utiliser_texte?: boolean | null;
+  retouche_feuille?: boolean;
+  retouche_diapos?: boolean;
 }
 
 export interface Messe extends MesseResume {
@@ -64,6 +69,7 @@ export interface SectionModif {
   texte_libre?: string | null;
   texte_diapos?: string | null;
   afficher_diapos?: boolean;
+  utiliser_texte?: boolean | null;
 }
 
 // ---------- Chants (bibliothèque) ----------

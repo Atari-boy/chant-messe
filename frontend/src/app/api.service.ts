@@ -148,6 +148,20 @@ export class ApiService {
   modifierChant(id: number, c: Chant) {
     return this.appel(firstValueFrom(this.http.put<Chant>(`/api/chants/${id}`, c)));
   }
+  dupliquerChant(id: number) {
+    return this.appel(firstValueFrom(this.http.post<Chant>(`/api/chants/${id}/dupliquer`, {})));
+  }
+  /** Fichier de sauvegarde (JSON) des chants désignés, ou de tous. */
+  sauvegarderChants(opts: { ids?: number[]; tous?: boolean }) {
+    return this.appel(firstValueFrom(this.http.post('/api/chants/sauvegarde', opts, { responseType: 'blob' })));
+  }
+  restaurerChants(mode: 'fusion' | 'remplacement', sauvegarde: unknown) {
+    return this.appel(
+      firstValueFrom(
+        this.http.post<{ mode: string; ajoutes: number; ignores: string[]; supprimes: number }>('/api/chants/restauration', { mode, sauvegarde }),
+      ),
+    );
+  }
   marquerChantVerifie(id: number, a_verifier: boolean) {
     return this.appel(firstValueFrom(this.http.patch<{ a_verifier: boolean }>(`/api/chants/${id}/verification`, { a_verifier })));
   }

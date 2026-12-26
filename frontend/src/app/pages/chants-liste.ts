@@ -39,6 +39,33 @@ import { supprimerChantAvecConfirmation } from '../shared/suppression-chant';
     @if (erreur()) {
       <p class="alerte alerte-erreur" role="alert">{{ erreur() }}</p>
     }
+    @if (info()) {
+      <p class="alerte" role="status">{{ info() }}</p>
+    }
+
+    <details class="carte sauvegarde" [open]="!!restauration()">
+      <summary>Sauvegarde de sécurité</summary>
+      <p class="aide">Enregistre vos chants dans un fichier sur votre ordinateur (à conserver ailleurs que sur ce serveur), ou les restaure depuis un tel fichier.</p>
+      <div class="barre-selection">
+        <button class="btn btn-petit" type="button" (click)="sauvegarder(true)" [disabled]="occupe()">Sauvegarder toute la bibliothèque</button>
+        <button class="btn btn-petit" type="button" (click)="sauvegarder(false)" [disabled]="occupe() || selection().size === 0">Sauvegarder la sélection ({{ selection().size }})</button>
+        <button class="btn btn-petit" type="button" (click)="fichierRestauration.click()" [disabled]="occupe()">Restaurer une sauvegarde…</button>
+        <input #fichierRestauration type="file" accept=".json,application/json" hidden (change)="choisirSauvegarde($any($event.target))" />
+      </div>
+      @if (restauration(); as r) {
+        <fieldset class="restauration">
+          <legend>Restaurer « {{ r.nom }} » ({{ r.nombre }} chant(s))</legend>
+          <label class="case-selection"><input type="radio" name="mode-restauration" [checked]="r.mode === 'fusion'" (change)="modeRestauration('fusion')" />
+            Ajouter à ma bibliothèque (recommandé) : les chants existants sont conservés, ceux de même titre ne sont pas recréés.</label>
+          <label class="case-selection"><input type="radio" name="mode-restauration" [checked]="r.mode === 'remplacement'" (change)="modeRestauration('remplacement')" />
+            Remplacer ma bibliothèque : tous mes chants actuels sont supprimés puis remplacés par ceux de la sauvegarde.</label>
+          <div class="barre-selection">
+            <button class="btn btn-primaire btn-petit" type="button" (click)="restaurer()" [disabled]="occupe()">Restaurer</button>
+            <button class="btn btn-petit" type="button" (click)="restauration.set(null)">Annuler</button>
+          </div>
+        </fieldset>
+      }
+    </details>
 
     @if (chargement()) {
       <p class="vide-liste">Chargement…</p>
@@ -88,6 +115,7 @@ import { supprimerChantAvecConfirmation } from '../shared/suppression-chant';
               }
             </div>
             <a class="btn btn-petit" [routerLink]="['/chants', c.id]" style="text-decoration:none;color:inherit">Modifier</a>
+            <button class="btn btn-petit" type="button" (click)="dupliquer(c)" [disabled]="occupe()" [attr.aria-label]="'Dupliquer ' + c.titre">Dupliquer</button>
             <button class="btn btn-danger btn-petit" type="button" (click)="supprimer(c)">Supprimer</button>
           </li>
         }
@@ -107,6 +135,9 @@ export class ChantsListe implements OnInit, OnDestroy {
   protected readonly toutCoche = computed(() => this.chants().length > 0 && this.chants().every((c) => this.selection().has(c.id)));
   protected readonly chargement = signal(true);
   protected readonly erreur = signal('');
+  protected readonly info = signal('');
+  protected readonly occupe = signal(false);
+  protected readonly restauration = signal<{ nom: string; nombre: number; contenu: unknown; mode: 'fusion' | 'remplacement' } | null>(null);
   private readonly nomParId = computed(() => new Map(this.modeles().map((m) => [m.id, m.nom])));
   private minuteur: ReturnType<typeof setTimeout> | undefined;
   private numero = 0;
@@ -137,6 +168,83 @@ export class ChantsListe implements OnInit, OnDestroy {
   protected filtrerSection(valeur: string) {
     this.section.set(Number(valeur) || 0);
     this.charger();
+  }
+
+  protected async dupliquer(c: ChantResume) {
+    this.occupe.set(true);
+    try {
+      const copie = await this.api.dupliquerChant(c.id);
+      this.info.set(`Copie créée : « ${copie.titre} ».`);
+      await this.charger();
+    } catch (e) {
+      this.erreur.set((e as Error).message);
+    } finally {
+      this.occupe.set(false);
+    }
+  }
+
+  protected async sauvegarder(tous: boolean) {
+    this.occupe.set(true);
+    this.info.set('');
+    try {
+      const blob = await this.api.sauvegarderChants(tous ? { tous: true } : { ids: [...this.selection()] });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Sauvegarde chants ${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch (e) {
+      this.erreur.set((e as Error).message);
+    } finally {
+      this.occupe.set(false);
+    }
+  }
+
+  protected async choisirSauvegarde(input: HTMLInputElement) {
+    const f = input.files?.[0];
+    input.value = '';
+    if (!f) return;
+    try {
+      const contenu = JSON.parse(await f.text()) as { format?: string; chants?: unknown[] };
+      if (contenu.format !== 'chants-messe-sauvegarde' || !Array.isArray(contenu.chants)) throw new Error('format');
+      this.erreur.set('');
+      this.restauration.set({ nom: f.name, nombre: contenu.chants.length, contenu, mode: 'fusion' });
+    } catch {
+      this.restauration.set(null);
+      this.erreur.set("Ce fichier n'est pas une sauvegarde de chants de cette application.");
+    }
+  }
+
+  protected modeRestauration(mode: 'fusion' | 'remplacement') {
+    this.restauration.update((r) => r && { ...r, mode });
+  }
+
+  protected async restaurer() {
+    const r = this.restauration();
+    if (!r) return;
+    if (
+      r.mode === 'remplacement' &&
+      !confirm(
+        'Remplacer la bibliothèque ?\n\nTOUS vos chants actuels seront supprimés (les sections de messes qui les utilisent seront vidées) puis remplacés par ceux de la sauvegarde.\nPensez à faire d\'abord une sauvegarde de la bibliothèque actuelle.',
+      )
+    )
+      return;
+    this.occupe.set(true);
+    try {
+      const res = await this.api.restaurerChants(r.mode, r.contenu);
+      this.restauration.set(null);
+      this.info.set(
+        r.mode === 'fusion'
+          ? `${res.ajoutes} chant(s) ajouté(s), ${res.ignores.length} déjà présent(s) et ignoré(s).`
+          : `Bibliothèque remplacée : ${res.supprimes} chant(s) supprimé(s), ${res.ajoutes} restauré(s).`,
+      );
+      await this.charger();
+    } catch (e) {
+      this.erreur.set((e as Error).message);
+    } finally {
+      this.occupe.set(false);
+    }
   }
 
   protected filtrerStatut(valeur: string) {

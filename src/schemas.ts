@@ -150,6 +150,7 @@ export const SectionModif = z
     texte_diapos: texte.nullable(),
     afficher_diapos: z.boolean(),
     couplets: coupletsChamp.nullable(),
+    utiliser_texte: z.boolean().nullable(),
   })
   .partial();
 export const OrdreSections = z.object({ ids: z.array(z.number().int().positive()).min(1) });

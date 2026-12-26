@@ -154,3 +154,120 @@ export async function supprimerChants(opts: { ids?: number[]; tous?: boolean; fo
   const r = await pool.query(`DELETE FROM chant ${filtre}`, params);
   return { supprimes: r.rowCount ?? 0, utilises: nUtilises };
 }
+
+// ---------------------------------------------------------------
+// Sauvegarde de sécurité, restauration, duplication
+// ---------------------------------------------------------------
+const FORMAT_SAUVEGARDE = 'chants-messe-sauvegarde';
+const cleTitre = (t: string) => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+
+export interface ChantSauvegarde {
+  titre: string;
+  auteur: string | null;
+  notes: string | null;
+  url_ecoute: string | null;
+  url_partition: string | null;
+  importe: boolean;
+  a_verifier: boolean;
+  parties: { cle: string; type: 'couplet' | 'refrain' | 'autre'; numero: number | null; texte: string }[];
+  sequence: string[];
+  /** Noms des sections (et non leurs numéros) : la sauvegarde reste valable d'une installation à l'autre. */
+  sections_habituelles: string[];
+}
+
+export async function sauvegarderChants(opts: { ids?: number[]; tous?: boolean }) {
+  if (!opts.tous && !opts.ids?.length) throw new HttpError(400, 'Aucun chant désigné');
+  const noms = new Map<number, string>((await pool.query('SELECT id, nom FROM section_modele')).rows.map((r) => [r.id, r.nom]));
+  const ids: number[] = opts.tous
+    ? (await pool.query('SELECT id FROM chant ORDER BY lower(titre), id')).rows.map((r) => r.id)
+    : [...new Set(opts.ids!)];
+  const chants: ChantSauvegarde[] = [];
+  for (const id of ids) {
+    const c = await lireChant(id);
+    if (!c) continue;
+    chants.push({
+      titre: c.titre,
+      auteur: c.auteur,
+      notes: c.notes,
+      url_ecoute: c.url_ecoute,
+      url_partition: c.url_partition,
+      importe: c.importe,
+      a_verifier: c.a_verifier,
+      parties: c.parties.map((p: { cle: string; type: 'couplet' | 'refrain' | 'autre'; numero: number | null; texte: string }) => ({
+        cle: p.cle, type: p.type, numero: p.numero, texte: p.texte,
+      })),
+      sequence: c.sequence as string[],
+      sections_habituelles: c.sections_habituelles.map((s: number) => noms.get(s)).filter((n: string | undefined): n is string => !!n),
+    });
+  }
+  return { format: FORMAT_SAUVEGARDE, version: 1, exporte_le: new Date().toISOString(), nombre: chants.length, chants };
+}
+
+/**
+ * Restaure une sauvegarde.
+ *  - « fusion » : la bibliothèque existante est conservée ; un chant de même titre (accents et casse ignorés) n'est pas recréé.
+ *  - « remplacement » : tous les chants existants sont supprimés (les sections de messes qui les utilisaient sont vidées),
+ *    puis ceux de la sauvegarde sont créés. Tout ou rien.
+ */
+export async function restaurerChants(mode: 'fusion' | 'remplacement', fichier: unknown, valider: (c: unknown) => ChantInputT) {
+  const f = fichier as { format?: string; chants?: unknown[] };
+  if (!f || f.format !== FORMAT_SAUVEGARDE || !Array.isArray(f.chants)) {
+    throw new HttpError(400, 'Ce fichier n\'est pas une sauvegarde de chants de cette application.');
+  }
+  const ids = new Map<string, number>((await pool.query('SELECT id, nom FROM section_modele')).rows.map((r) => [r.nom as string, r.id as number]));
+  const aCreer: (ChantInputT & { importe?: boolean })[] = [];
+  for (const [i, brut] of f.chants.entries()) {
+    const b = brut as Partial<ChantSauvegarde>;
+    try {
+      aCreer.push(
+        valider({
+          ...b,
+          sections_habituelles: (b.sections_habituelles ?? []).map((n) => ids.get(n)).filter((x): x is number => x != null),
+        }),
+      );
+    } catch (e) {
+      throw new HttpError(400, `Chant n° ${i + 1} (« ${b.titre ?? '?'} ») invalide dans la sauvegarde : ${(e as Error).message}`);
+    }
+  }
+  return tx(async (c) => {
+    let supprimes = 0;
+    if (mode === 'remplacement') supprimes = (await c.query('DELETE FROM chant')).rowCount ?? 0;
+    const existants = new Set((await c.query('SELECT titre FROM chant')).rows.map((r) => cleTitre(r.titre)));
+    const ignores: string[] = [];
+    let ajoutes = 0;
+    for (const chant of aCreer) {
+      const cle = cleTitre(chant.titre);
+      if (existants.has(cle)) {
+        ignores.push(chant.titre);
+        continue;
+      }
+      existants.add(cle);
+      const r = await c.query('INSERT INTO chant (titre, auteur, notes, url_ecoute, url_partition, importe, a_verifier) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id', [
+        chant.titre, chant.auteur ?? null, chant.notes ?? null, chant.url_ecoute ?? null, chant.url_partition ?? null,
+        chant.importe ?? false, chant.importe ? (chant.a_verifier ?? false) : false,
+      ]);
+      await ecrireContenu(c, r.rows[0].id, chant);
+      ajoutes++;
+    }
+    return { mode, ajoutes, ignores, supprimes };
+  });
+}
+
+/** Copie d'un chant, intitulée « Titre (copie) » (« (copie 2) »… si ce titre existe déjà). */
+export async function dupliquerChant(id: number) {
+  const src = await lireChant(id);
+  if (!src) throw introuvable('Chant');
+  const existants = new Set((await pool.query('SELECT titre FROM chant')).rows.map((r) => cleTitre(r.titre)));
+  let titre = `${src.titre} (copie)`;
+  for (let n = 2; existants.has(cleTitre(titre)); n++) titre = `${src.titre} (copie ${n})`;
+  return creerChant({
+    titre,
+    auteur: src.auteur,
+    notes: src.notes,
+    url_ecoute: src.url_ecoute,
+    url_partition: src.url_partition,
+    parties: src.parties.map((p: { cle: string; type: 'couplet' | 'refrain' | 'autre'; numero: number | null; texte: string }) => ({ cle: p.cle, type: p.type, numero: p.numero, texte: p.texte })),
+    sequence: src.sequence as string[],
+    sections_habituelles: src.sections_habituelles,
+  });
+}

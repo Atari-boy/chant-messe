@@ -160,10 +160,15 @@ export class MesseEditeur implements OnInit, OnDestroy {
 
   // ---------- Sections ----------
   protected mode(s: Section): Mode {
+    if (s.utiliser_texte != null) return s.utiliser_texte ? 'texte' : 'chant';
     return this.modes()[s.id] ?? (!s.chant_id && s.texte_libre ? 'texte' : 'chant');
   }
   private fixerMode(s: Section, mode: Mode) {
     this.modes.update((m) => ({ ...m, [s.id]: mode }));
+  }
+  protected retoucheInfo(s: Section) {
+    const doc = [s.retouche_feuille ? 'la feuille de chant' : '', s.retouche_diapos ? 'le diaporama' : ''].filter(Boolean).join(' et ');
+    return `Modifié à la main dans ${doc} depuis la génération du brouillon. Régénérer le brouillon écraserait cette retouche.`;
   }
   protected estIncomplete(s: Section) {
     return this.mode(s) === 'chant' ? !s.chant_id : !s.texte_libre?.trim();
@@ -186,23 +191,19 @@ export class MesseEditeur implements OnInit, OnDestroy {
     await this.patch(s, { nom: nom.trim() });
   }
 
+  /** Bascule Chant / Texte libre sans rien effacer : le chant choisi et le texte saisi sont conservés,
+   *  seul le choix final (celui affiché ici) est utilisé à la génération du brouillon. */
   protected async changerMode(s: Section, mode: Mode) {
     if (mode === this.mode(s)) return;
     this.selecteurPour.set(null);
-    if (mode === 'texte') {
-      this.fixerMode(s, 'texte');
-      if (s.chant_id) await this.patch(s, { chant_id: null });
-    } else {
-      if (s.texte_libre?.trim() && !confirm('Passer en mode « Chant » effacera le texte libre de cette section. Continuer ?')) return;
-      this.fixerMode(s, 'chant');
-      if (s.texte_libre) await this.patch(s, { texte_libre: null });
-    }
+    this.fixerMode(s, mode);
+    await this.patch(s, { utiliser_texte: mode === 'texte' });
   }
 
   protected async choisirChant(s: Section, chant: ChantResume) {
     this.selecteurPour.set(null);
     this.fixerMode(s, 'chant');
-    await this.patch(s, { chant_id: chant.id });
+    await this.patch(s, { chant_id: chant.id, utiliser_texte: false });
   }
   protected retirerChant(s: Section) {
     return this.patch(s, { chant_id: null });
@@ -231,7 +232,7 @@ export class MesseEditeur implements OnInit, OnDestroy {
 
   protected async texteLibre(s: Section, valeur: string) {
     if (valeur.trim() === (s.texte_libre ?? '').trim()) return;
-    await this.patch(s, { texte_libre: valeur.trim() || null });
+    await this.patch(s, { texte_libre: valeur.trim() || null, utiliser_texte: true });
   }
   protected async texteDiapos(s: Section, valeur: string) {
     if (valeur.trim() === (s.texte_diapos ?? '').trim()) return;

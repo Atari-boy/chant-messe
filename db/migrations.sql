@@ -96,3 +96,10 @@ ALTER TABLE messe_section ADD COLUMN IF NOT EXISTS couplets TEXT;
 -- 25/12/2026 : chants importés / à vérifier
 ALTER TABLE chant ADD COLUMN IF NOT EXISTS importe BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE chant ADD COLUMN IF NOT EXISTS a_verifier BOOLEAN NOT NULL DEFAULT FALSE;
+
+-- 26/12/2026 : choix final Chant / Texte libre (les deux contenus sont conservés) et instantané du brouillon généré
+ALTER TABLE messe_section ADD COLUMN IF NOT EXISTS utiliser_texte BOOLEAN;
+ALTER TABLE messe ADD COLUMN IF NOT EXISTS genere_feuille JSONB;
+ALTER TABLE messe ADD COLUMN IF NOT EXISTS genere_diapos JSONB;
+-- un chant ET un texte libre peuvent désormais coexister (le choix final est `utiliser_texte`)
+ALTER TABLE messe_section DROP CONSTRAINT IF EXISTS messe_section_check;

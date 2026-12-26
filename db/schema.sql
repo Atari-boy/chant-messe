@@ -110,6 +110,8 @@ CREATE TABLE messe (
     image_data         BYTEA,                -- image de la 1re diapo (redimensionnée)
     image_mime         TEXT,
     brouillons_le      TIMESTAMPTZ,          -- dernière génération des brouillons
+    genere_feuille     JSONB,                -- brouillon de la feuille tel que généré (pour repérer les retouches)
+    genere_diapos      JSONB,                -- idem pour le diaporama : { diapos, groupes }
     cree_le            TIMESTAMPTZ NOT NULL DEFAULT now(),
     modifie_le         TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -131,8 +133,8 @@ CREATE TABLE messe_section (
                                                             -- NULL = on utilise texte_libre
     afficher_diapos     BOOLEAN NOT NULL DEFAULT TRUE,      -- FALSE : « pas de dia »
     couplets            TEXT,                               -- couplets à chanter (« 1-2 », « 3-5 ») ; NULL = tous
-    CONSTRAINT messe_section_position_uq UNIQUE (messe_id, position) DEFERRABLE INITIALLY DEFERRED,
-    CHECK (num_nonnulls(chant_id, texte_libre) <= 1)        -- vide autorisé (section à remplir)
+    utiliser_texte      BOOLEAN,                            -- choix final : TRUE = texte libre, FALSE = chant, NULL = selon ce qui est rempli
+    CONSTRAINT messe_section_position_uq UNIQUE (messe_id, position) DEFERRABLE INITIALLY DEFERRED
 );
 CREATE INDEX messe_section_chant_idx ON messe_section (chant_id);
 

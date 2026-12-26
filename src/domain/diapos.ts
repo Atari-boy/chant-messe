@@ -58,10 +58,11 @@ function decouper(texte: string, maxLignes: number): string[] {
 export function construireDiapos(
   messe: MesseDiaposSource,
   options: OptionsDiapos = {},
-): { diapos: Diapo[]; avertissements: string[] } {
+): { diapos: Diapo[]; avertissements: string[]; groupes: (number | null)[] } {
   const maxLignes = options.maxLignes ?? 14;
   const diapos: Diapo[] = [];
   const avertissements: string[] = [];
+  const groupes: (number | null)[] = [];
 
   const preambule = messe.preambule?.trim() || null;
   if (messe.aImage) diapos.push({ type: 'image', texte: preambule });
@@ -101,10 +102,11 @@ export function construireDiapos(
       continue;
     }
     diapos.push({ type: 'vide', texte: null });
+    groupes.push(section.id ?? null);
     for (const t of tranches) diapos.push({ type: 'texte', texte: t });
     sectionsAffichees += 1;
   }
   if (sectionsAffichees > 0) diapos.push({ type: 'vide', texte: null });
 
-  return { diapos, avertissements };
+  return { diapos, avertissements, groupes };
 }

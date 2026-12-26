@@ -40,3 +40,8 @@ test('tableau : communs en en-tête, écarts en rouge, couplets sous le chant', 
   const pdf = await genererTableauPdf(t);
   assert.equal(pdf.subarray(0, 5).toString('latin1'), '%PDF-');
 });
+
+test('Communion (FM feuille de chant) s’affiche « FM » dans le tableau', () => {
+  assert.equal(titreAffiche('Communion (FM feuille de chant)'), 'FM');
+  assert.equal(titreAffiche('FM Je veux chanter'), 'FM Je veux chanter');
+});

@@ -69,7 +69,8 @@ export function anneeLiturgique(dateIso: string): 'A' | 'B' | 'C' {
 /** « FM, pas de dia » → « FM » ; « Alléluia (feuille de chant) » → « Alléluia ». */
 export function titreAffiche(t: string): string {
   const s = t.replace(/\s*\(feuille de chant\)\s*$/i, '').trim();
-  return /^FM\b[,\s]*(pas de dia)?\s*$/i.test(s) ? 'FM' : s;
+  // « FM, pas de dia », « Communion (FM feuille de chant) »… : fond musical, on affiche son contenu : « FM »
+  return /\bFM\b/i.test(s) && /(feuille de chant|pas de dia)/i.test(s) ? 'FM' : s;
 }
 
 function contenu(s: SectionMesse): string | null {

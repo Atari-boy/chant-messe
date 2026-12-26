@@ -20,6 +20,7 @@ export interface PartieSource {
 }
 
 export interface SectionSource {
+  id?: number;
   nom: string;
   texteLibre: string | null;
   chant: { titre: string; parties: PartieSource[]; sequence: number[] } | null;

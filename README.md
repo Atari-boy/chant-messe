@@ -206,3 +206,12 @@ ALTER TABLE messe_diapo ADD CONSTRAINT messe_diapo_check CHECK (type IN ('vide',
 ## Tableau mensuel (export PDF)
 
 Dans « Messes », cochez les messes voulues puis « Générer le tableau mensuel (PDF) » : A4 paysage, une ligne par messe (date, titre, colonnes Ouverture / Psaume / Prière universelle / Offertoire / Communion / Envoi, couplets sous le chant, texte libre pour Psaume et prières universelles). Kyrie, Gloria, Alléluia, Sanctus, Anamnèse et Agnus Dei vont en en-tête (chant le plus fréquent) ; une messe qui s'en écarte l'indique en rouge dans sa première case. L'année liturgique (A/B/C) est calculée depuis la première messe (bascule au premier dimanche de l'Avent). API : `POST /api/messes/tableau.pdf` `{ids:[…]}`.
+
+## Nouveautés (26/12/2026)
+
+- **Chant / Texte libre** : basculer ne supprime plus rien. Le chant choisi et le texte saisi sont conservés ; seul le choix final (celui affiché) est utilisé pour générer les brouillons.
+- **« Chant retouché »** : badge sur la section d'une messe dont la feuille ou le diaporama a été modifié à la main depuis la génération du brouillon (comparaison avec un instantané pris à la génération ; les brouillons générés avant cette version n'ont pas d'instantané et ne sont pas signalés). Régénérer le brouillon efface le badge.
+- **Importation de chants** : bouton « Annuler l'importation » (les chants déjà créés pendant cette importation sont supprimés ; il faut recommencer).
+- **Sauvegarde de sécurité** (Chants → « Sauvegarde de sécurité ») : fichier JSON de toute la bibliothèque ou de la sélection. **Restauration** : « ajouter à ma bibliothèque » (les chants de même titre ne sont pas recréés) ou « remplacer ma bibliothèque » (supprime tout puis restaure). API : `POST /api/chants/sauvegarde`, `POST /api/chants/restauration`.
+- **Dupliquer un chant** : bouton sur chaque ligne (« Titre (copie) »).
+- **Tableau mensuel PDF** : occupe toute la hauteur de la page (police agrandie si possible, lignes étirées) ; « Communion (FM feuille de chant) » s'affiche « FM ».
