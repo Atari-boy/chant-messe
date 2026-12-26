@@ -165,7 +165,7 @@ export class MessesListe implements OnInit {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `Chants ${mois[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}.pdf`;
+      a.download = `Grille ${mois[Number(d.slice(5, 7)) - 1]!.toLowerCase()} ${d.slice(0, 4)}.pdf`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (e) {

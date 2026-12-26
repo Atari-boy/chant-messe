@@ -1,6 +1,6 @@
 import { pool, tx, type Db } from '../db';
 import { HttpError, introuvable } from '../errors';
-import { sectionsRetouchees } from './brouillon';
+import { reinitialiserRetouches, sectionsRetouchees } from './brouillon';
 
 export async function listerSectionsModele() {
   const { rows } = await pool.query('SELECT id, ordre, nom, etiquette_simple, afficher_diapos_defaut FROM section_modele ORDER BY ordre');
@@ -316,6 +316,10 @@ export async function modifierSection(
         patch.utiliser_texte !== undefined ? patch.utiliser_texte : cur.utiliser_texte,
       ],
     );
+    const nouveauMode = patch.utiliser_texte !== undefined ? patch.utiliser_texte : cur.utiliser_texte;
+    if (chantId !== cur.chant_id || chantDiaposId !== cur.chant_diapos_id || nouveauMode !== cur.utiliser_texte) {
+      await reinitialiserRetouches(messeId, { id: sectionId, nom: cur.nom }, c); // la retouche portait sur l'ancien contenu
+    }
     await toucher(c, messeId);
     return (await lireMesse(messeId, c))!.sections.find((s: { id: number }) => s.id === sectionId);
   });

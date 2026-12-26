@@ -6,6 +6,19 @@
   </nav>
 </header>
 
+@for (o of operations.enCours(); track o.id) {
+  <div class="alerte operation-en-cours" role="status">
+    <strong>⏳ {{ o.libelle }}{{ o.detail ? ' (' + o.detail + ')' : '' }}</strong> — en cours. Vous pouvez changer de page, mais ne
+    fermez pas cet onglet : l'opération continue en arrière-plan.
+  </div>
+}
+@for (n of operations.notices(); track n.id) {
+  <div class="alerte" [class.alerte-erreur]="n.erreur" [attr.role]="n.erreur ? 'alert' : 'status'">
+    {{ n.erreur ? '✖' : '✔' }} {{ n.texte }}
+    <button class="btn btn-petit" type="button" (click)="operations.fermer(n.id)" aria-label="Fermer ce message">Fermer</button>
+  </div>
+}
+
 @if (api.nonAutorise()) {
   <div class="alerte alerte-erreur jeton" role="alert">
     <strong>Accès protégé.</strong> Saisissez le jeton d'accès de l'application.

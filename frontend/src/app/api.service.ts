@@ -1,4 +1,5 @@
 import { TableauMensuel } from './shared/tableau';
+import { OperationsService } from './shared/operations';
 import { HttpClient, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { firstValueFrom, tap } from 'rxjs';
@@ -41,6 +42,7 @@ export class ErreurApi extends Error {
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private http = inject(HttpClient);
+  private readonly operations = inject(OperationsService);
 
   /** Vrai dès que le serveur répond 401 : l'interface demande alors le jeton d'accès. */
   readonly nonAutorise = signal(false);
@@ -54,11 +56,17 @@ export class ApiService {
     this.nonAutorise.set(false);
   }
 
-  private async appel<T>(requete: Promise<T>): Promise<T> {
+  /** `libelle` : opération longue, suivie dans le bandeau (elle continue si on change de page). */
+  private async appel<T>(requete: Promise<T>, libelle?: string, toujours = false): Promise<T> {
+    const suivie = libelle ? this.operations.demarrer(libelle) : null;
     try {
-      return await requete;
+      const r = await requete;
+      suivie?.fin(`${libelle} : terminé.`, toujours);
+      return r;
     } catch (e) {
-      throw await this.traduire(e);
+      const err = await this.traduire(e);
+      suivie?.echec(err.message);
+      throw err;
     }
   }
 
@@ -86,15 +94,13 @@ export class ApiService {
   }
   analyserTableau(fichier: File) {
     return this.appel(
-      firstValueFrom(this.http.post<TableauMensuel>('/api/tableaux/analyser', fichier, { headers: { 'Content-Type': 'application/pdf' } })),
-    );
+      firstValueFrom(this.http.post<TableauMensuel>('/api/tableaux/analyser', fichier, { headers: { 'Content-Type': 'application/pdf' } })), 'Analyse du tableau mensuel', false);
   }
   creerMessesLot(body: {
     messes: { titre: string; date_messe: string; sections: { nom: string; chant_id?: number | null; texte_libre?: string | null; couplets?: string | null; afficher_diapos?: boolean }[] }[];
   }) {
     return this.appel(
-      firstValueFrom(this.http.post<{ id: number; titre: string; date_messe: string; non_placees: string[] }[]>('/api/messes/lot', body)),
-    );
+      firstValueFrom(this.http.post<{ id: number; titre: string; date_messe: string; non_placees: string[] }[]>('/api/messes/lot', body)), 'Création des messes', true);
   }
   dupliquerMesse(id: number, m: { titre: string; date_messe: string }) {
     return this.appel(firstValueFrom(this.http.post<Messe>(`/api/messes/${id}/dupliquer`, m)));
@@ -106,7 +112,7 @@ export class ApiService {
     return this.appel(firstValueFrom(this.http.put<Messe>(`/api/messes/${id}`, m)));
   }
   supprimerMessesEnLot(opts: { ids?: number[]; tous?: boolean }) {
-    return this.appel(firstValueFrom(this.http.post<{ supprimees: number }>('/api/messes/suppression', opts)));
+    return this.appel(firstValueFrom(this.http.post<{ supprimees: number }>('/api/messes/suppression', opts)), 'Suppression de messes', false);
   }
   supprimerMesse(id: number) {
     return this.appel(firstValueFrom(this.http.delete<void>(`/api/messes/${id}`)));
@@ -153,14 +159,13 @@ export class ApiService {
   }
   /** Fichier de sauvegarde (JSON) des chants désignés, ou de tous. */
   sauvegarderChants(opts: { ids?: number[]; tous?: boolean }) {
-    return this.appel(firstValueFrom(this.http.post('/api/chants/sauvegarde', opts, { responseType: 'blob' })));
+    return this.appel(firstValueFrom(this.http.post('/api/chants/sauvegarde', opts, { responseType: 'blob' })), 'Sauvegarde des chants', true);
   }
   restaurerChants(mode: 'fusion' | 'remplacement', sauvegarde: unknown) {
     return this.appel(
       firstValueFrom(
         this.http.post<{ mode: string; ajoutes: number; ignores: string[]; supprimes: number }>('/api/chants/restauration', { mode, sauvegarde }),
-      ),
-    );
+      ), 'Restauration des chants', true);
   }
   marquerChantVerifie(id: number, a_verifier: boolean) {
     return this.appel(firstValueFrom(this.http.patch<{ a_verifier: boolean }>(`/api/chants/${id}/verification`, { a_verifier })));
@@ -247,11 +252,15 @@ export class ApiService {
   }
   /** Tableau mensuel (PDF) des messes données. */
   telechargerTableauMensuel(ids: number[]) {
-    return this.appel(firstValueFrom(this.http.post('/api/messes/tableau.pdf', { ids }, { responseType: 'blob' })));
+    return this.appel(firstValueFrom(this.http.post('/api/messes/tableau.pdf', { ids }, { responseType: 'blob' })), 'Génération du tableau mensuel (PDF)', true);
   }
   telechargerPdf(messeId: number, type: TypeDocument) {
     const chemin = type === 'feuille' ? 'feuille.pdf' : 'diapos.pdf';
-    return this.appel(firstValueFrom(this.http.get(`/api/messes/${messeId}/${chemin}`, { responseType: 'blob' })));
+    return this.appel(
+      firstValueFrom(this.http.get(`/api/messes/${messeId}/${chemin}`, { responseType: 'blob' })),
+      `Génération du PDF ${type === 'feuille' ? 'de la feuille de chant' : 'du diaporama'}`,
+      true,
+    );
   }
 }
 

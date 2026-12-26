@@ -39,6 +39,9 @@ import { supprimerChantAvecConfirmation } from '../shared/suppression-chant';
     @if (erreur()) {
       <p class="alerte alerte-erreur" role="alert">{{ erreur() }}</p>
     }
+    @if (operation()) {
+      <p class="occupation" role="status">{{ operation() }} Vous pouvez changer de page (mais ne fermez pas l'onglet) : l'opération continue en arrière-plan.</p>
+    }
     @if (info()) {
       <p class="alerte" role="status">{{ info() }}</p>
     }
@@ -137,6 +140,7 @@ export class ChantsListe implements OnInit, OnDestroy {
   protected readonly erreur = signal('');
   protected readonly info = signal('');
   protected readonly occupe = signal(false);
+  protected readonly operation = signal('');
   protected readonly restauration = signal<{ nom: string; nombre: number; contenu: unknown; mode: 'fusion' | 'remplacement' } | null>(null);
   private readonly nomParId = computed(() => new Map(this.modeles().map((m) => [m.id, m.nom])));
   private minuteur: ReturnType<typeof setTimeout> | undefined;
@@ -186,6 +190,7 @@ export class ChantsListe implements OnInit, OnDestroy {
   protected async sauvegarder(tous: boolean) {
     this.occupe.set(true);
     this.info.set('');
+    this.operation.set('Sauvegarde en cours…');
     try {
       const blob = await this.api.sauvegarderChants(tous ? { tous: true } : { ids: [...this.selection()] });
       const url = URL.createObjectURL(blob);
@@ -194,9 +199,11 @@ export class ChantsListe implements OnInit, OnDestroy {
       a.download = `Sauvegarde chants ${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      this.info.set('Sauvegarde terminée : le fichier a été téléchargé (vérifiez votre dossier Téléchargements).');
     } catch (e) {
       this.erreur.set((e as Error).message);
     } finally {
+      this.operation.set('');
       this.occupe.set(false);
     }
   }
@@ -231,6 +238,7 @@ export class ChantsListe implements OnInit, OnDestroy {
     )
       return;
     this.occupe.set(true);
+    this.operation.set('Restauration en cours…');
     try {
       const res = await this.api.restaurerChants(r.mode, r.contenu);
       this.restauration.set(null);
@@ -243,6 +251,7 @@ export class ChantsListe implements OnInit, OnDestroy {
     } catch (e) {
       this.erreur.set((e as Error).message);
     } finally {
+      this.operation.set('');
       this.occupe.set(false);
     }
   }

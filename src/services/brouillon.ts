@@ -8,7 +8,7 @@ import {
   type SectionSource,
 } from '../domain/feuille';
 import { filtrerSequence, parserCouplets } from '../domain/couplets';
-import { sectionsRetoucheesDiapos, sectionsRetoucheesFeuille, type InstantaneDiapos } from '../domain/retouches';
+import { reinitialiserDiapos, reinitialiserFeuille, sectionsRetoucheesDiapos, sectionsRetoucheesFeuille, type InstantaneDiapos } from '../domain/retouches';
 import { construireDiapos, type Diapo, type MesseDiaposSource, type OptionsDiapos } from '../domain/diapos';
 
 async function chargerSource(c: Db, messeId: number): Promise<MesseDiaposSource> {
@@ -203,4 +203,22 @@ export async function sectionsRetouchees(messeId: number, sections: { id: number
     if (actuel.length) for (const id of sectionsRetoucheesDiapos(m.genere_diapos as InstantaneDiapos, actuel)) diapos.add(id);
   }
   return { feuille, diapos };
+}
+
+/**
+ * Appelé quand on change ou retire le chant d'une section : la retouche portait sur l'ancien chant,
+ * le badge « Chant retouché » est donc remis à zéro (les retouches des autres sections sont conservées).
+ */
+export async function reinitialiserRetouches(messeId: number, section: { id: number; nom: string }, db: Db = pool) {
+  const m = (await db.query('SELECT genere_feuille, genere_diapos FROM messe WHERE id = $1', [messeId])).rows[0];
+  if (m?.genere_feuille) {
+    const actuel = await lireBrouillonFeuille(messeId, db);
+    const nouveau = reinitialiserFeuille(section.nom, m.genere_feuille as Bloc[], actuel);
+    await db.query('UPDATE messe SET genere_feuille = $2 WHERE id = $1', [messeId, JSON.stringify(nouveau)]);
+  }
+  if (m?.genere_diapos) {
+    const actuel = await lireBrouillonDiapos(messeId, db);
+    const nouveau = reinitialiserDiapos(section.id, m.genere_diapos as InstantaneDiapos, actuel);
+    await db.query('UPDATE messe SET genere_diapos = $2 WHERE id = $1', [messeId, JSON.stringify(nouveau)]);
+  }
 }

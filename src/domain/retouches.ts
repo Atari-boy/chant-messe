@@ -54,3 +54,32 @@ export function sectionsRetoucheesDiapos(genere: InstantaneDiapos, actuel: Diapo
   });
   return resultat;
 }
+
+/** Feuille : l'instantané reprend, pour cette section, les blocs actuels (plus de « retouche »). */
+export function reinitialiserFeuille(nom: string, genere: Bloc[], actuel: Bloc[]): Bloc[] {
+  const de = (b: Bloc) => b.etiquette?.startsWith(`${nom} :`) ?? false;
+  return [...genere.filter((b) => !de(b)), ...actuel.filter(de)];
+}
+
+/** Diaporama : idem pour le groupe de diapositives de la section ; si la structure ne correspond plus, tout est réaligné. */
+export function reinitialiserDiapos(id: number, genere: InstantaneDiapos, actuel: Diapo[]): InstantaneDiapos {
+  const couper = (diapos: Diapo[]) => {
+    const res: Diapo[][] = [[]];
+    for (const d of diapos) {
+      if (d.type === 'vide') res.push([]);
+      else res[res.length - 1]!.push(d);
+    }
+    return res;
+  };
+  const a = couper(genere.diapos);
+  const b = couper(actuel);
+  const k = genere.groupes.indexOf(id);
+  if (a.length !== b.length || k < 0) return { diapos: actuel, groupes: genere.groupes };
+  a[k + 1] = b[k + 1]!;
+  const diapos: Diapo[] = [];
+  a.forEach((seg, i) => {
+    if (i > 0) diapos.push({ type: 'vide', texte: null } as Diapo);
+    diapos.push(...seg);
+  });
+  return { diapos, groupes: genere.groupes };
+}

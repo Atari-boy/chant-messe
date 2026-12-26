@@ -35,7 +35,7 @@ export async function messesRoutes(app: FastifyInstance) {
     const pdf = await genererTableauPdf(t);
     return reply
       .header('Content-Type', 'application/pdf')
-      .header('Content-Disposition', enteteFichier(t.titre.replace('Chants des week-ends de ', 'Chants ')))
+      .header('Content-Disposition', enteteFichier(t.titre.replace('Chants des week-ends de ', 'Grille ').toLowerCase().replace(/^grille/, 'Grille')))
       .send(pdf);
   });
 

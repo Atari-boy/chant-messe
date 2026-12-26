@@ -239,3 +239,9 @@ label { display: block; font-size: .85rem; color: var(--encre-douce); margin-bot
 .sauvegarde { margin: .6rem 0; }
 .sauvegarde summary { cursor: pointer; font-weight: 600; }
 .restauration { border: 1px solid var(--bordure, #ccc); border-radius: 8px; padding: .6rem .8rem; margin-top: .6rem; display: grid; gap: .4rem; }
+
+input[type='radio'] { width: auto; flex: none; margin-top: .2rem; }
+.restauration .case-selection { display: flex; align-items: flex-start; justify-content: flex-start; gap: .6rem; font-weight: 400; color: var(--encre, inherit); font-size: .95rem; margin: 0; }
+.occupation { font-weight: 600; margin: .4rem 0; }
+
+.operation-en-cours { background: #fff6dc; border-color: #e6c860; }

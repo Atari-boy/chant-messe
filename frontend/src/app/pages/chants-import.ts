@@ -4,6 +4,7 @@ import { ApiService } from '../api.service';
 import { SectionModele } from '../models';
 import { lignesDepuisDocx } from '../shared/docx';
 import { ChantImporte, analyserFichierChant, construireJournal, cleTitre, fusionnerDoublons, idsSections } from '../shared/import-chants';
+import { OperationsService } from '../shared/operations';
 import { libelle } from '../shared/chant-collage';
 
 interface Ligne {
@@ -66,6 +67,7 @@ interface Ligne {
           Importer {{ aImporter().length }} chant(s)
         </button>
         @if (enCours()) {
+          <span class="occupation" role="status">Importation en cours : {{ progres() }}. Vous pouvez changer de page (mais ne fermez pas l'onglet) : l'importation continue en arrière-plan.</span>
           <button class="btn btn-danger" type="button" (click)="annuler()" [disabled]="annulation()">Annuler l'importation</button>
         }
       </div>
@@ -130,6 +132,8 @@ export class ChantsImport implements OnInit {
   protected readonly analyse = signal(false);
   protected readonly enCours = signal(false);
   protected readonly annulation = signal(false);
+  protected readonly progres = signal('');
+  private readonly operations = inject(OperationsService);
   protected readonly bilan = signal('');
   private modeles: SectionModele[] = [];
   private readonly titresExistants = signal<Set<string>>(new Set());
@@ -249,8 +253,16 @@ export class ChantsImport implements OnInit {
     let ok = 0;
     let ko = 0;
     const crees: { ligne: Ligne; id: number }[] = [];
+    const total = this.aImporter().length;
+    this.progres.set(`0 / ${total}`);
+    const op = this.operations.demarrer('Importation de chants');
+    const avancer = (t: string) => {
+      this.progres.set(t);
+      op.maj(t);
+    };
     for (const l of this.aImporter()) {
       if (this.annulation()) break;
+      avancer(`${ok + ko + 1} / ${total}`);
       try {
         const cree = await this.api.creerChant({
           titre: l.titre.trim(),
@@ -280,14 +292,18 @@ export class ChantsImport implements OnInit {
         this.titresExistants.update((s) => new Set([...s].filter((t) => !cles.has(t))));
         for (const c of crees) this.maj(c.ligne, { etat: 'a-faire', retenu: true, message: '' });
         this.bilan.set(`Importation annulée : rien n'a été conservé (${crees.length} chant(s)\u00a0créé(s) puis supprimé(s)). Relancez l'importation pour recommencer.`);
+        op.fin("Importation de chants annulée : rien n'a été conservé.", true);
       } catch (e) {
         this.bilan.set(`Importation annulée, mais la suppression des chants déjà créés a échoué (${(e as Error).message}). Vérifiez la liste des chants (filtre « Importés »).`);
+        op.echec((e as Error).message);
       }
       this.annulation.set(false);
       this.enCours.set(false);
       return;
     }
-    this.bilan.set(`${ok} chant(s) importé(s)${ko ? `, ${ko} en erreur (voir ci-dessous)` : ''}.`);
+    const bilan = `${ok} chant(s) importé(s)${ko ? `, ${ko} en erreur (voir ci-dessous)` : ''}.`;
+    this.bilan.set(bilan);
     this.enCours.set(false);
+    op.fin(`Importation de chants terminée : ${bilan}`, true);
   }
 }

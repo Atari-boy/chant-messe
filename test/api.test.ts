@@ -534,7 +534,7 @@ test('tableau mensuel PDF des messes choisies', options, async () => {
   assert.equal(r.statusCode, 200);
   assert.match(String(r.headers['content-type']), /application\/pdf/);
   assert.equal(r.rawPayload.subarray(0, 5).toString('latin1'), '%PDF-');
-  assert.match(String(r.headers['content-disposition']), /Chants%20Juin%202027/);
+  assert.match(String(r.headers['content-disposition']), /Grille%20juin%202027/);
   const vide = await app.inject({ method: 'POST', url: '/api/messes/tableau.pdf', payload: { ids: [] } });
   assert.equal(vide.statusCode, 400);
   const inconnu = await app.inject({ method: 'POST', url: '/api/messes/tableau.pdf', payload: { ids: [99999999] } });
@@ -586,6 +586,9 @@ test('sections retouchées : repérées par rapport à la génération, effacée
   await app.inject({ method: 'PUT', url: `/api/messes/${m.id}/diapos/brouillon`, payload: { diapos: d } });
   s = await lire();
   assert.equal(s.find((x: { nom: string }) => x.nom === 'Ouverture').retouche_diapos, true);
+  // changer ou retirer le chant remet le badge à zéro
+  await app.inject({ method: 'PATCH', url: `/api/messes/${m.id}/sections/${ouv.id}`, payload: { chant_id: null } });
+  assert.ok((await lire()).every((x: { retouche_feuille: boolean; retouche_diapos: boolean }) => !x.retouche_feuille && !x.retouche_diapos));
   // régénérer remet à zéro
   await app.inject({ method: 'POST', url: `/api/messes/${m.id}/feuille/brouillon?force=true`, payload: {} });
   await app.inject({ method: 'POST', url: `/api/messes/${m.id}/diapos/brouillon?force=true`, payload: {} });

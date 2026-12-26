@@ -214,4 +214,8 @@ Dans « Messes », cochez les messes voulues puis « Générer le tableau mensue
 - **Importation de chants** : bouton « Annuler l'importation » (les chants déjà créés pendant cette importation sont supprimés ; il faut recommencer).
 - **Sauvegarde de sécurité** (Chants → « Sauvegarde de sécurité ») : fichier JSON de toute la bibliothèque ou de la sélection. **Restauration** : « ajouter à ma bibliothèque » (les chants de même titre ne sont pas recréés) ou « remplacer ma bibliothèque » (supprime tout puis restaure). API : `POST /api/chants/sauvegarde`, `POST /api/chants/restauration`.
 - **Dupliquer un chant** : bouton sur chaque ligne (« Titre (copie) »).
-- **Tableau mensuel PDF** : occupe toute la hauteur de la page (police agrandie si possible, lignes étirées) ; « Communion (FM feuille de chant) » s'affiche « FM ».
+- **Tableau mensuel PDF** (fichier « Grille janvier 2027 ») : occupe toute la hauteur de la page (police agrandie si possible, lignes étirées) ; « Communion (FM feuille de chant) » s'affiche « FM ».
+
+## Opérations longues et changement de page
+
+Génération de PDF (feuille, diaporama, tableau mensuel), analyse/création en lot, import de chants, sauvegarde et restauration continuent **en arrière-plan** quand on change de page dans l'application. Un bandeau en haut de l'écran indique l'opération en cours (avec l'avancement) et rappelle qu'on peut changer de page mais qu'il ne faut pas fermer l'onglet, puis affiche le résultat à la fin. Fermer ou recharger l'onglet pendant une opération demande confirmation. (Le bouton « Annuler l'importation » n'est disponible que sur la page d'import.)
